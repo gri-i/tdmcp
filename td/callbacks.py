@@ -146,6 +146,25 @@ def _log(kind, name, ms, status):
         comp.par.Requests = comp.par.Requests.eval() + 1
     if status != "ok" and hasattr(comp.par, "Lasterror"):
         comp.par.Lasterror = "%s %s %s: %s" % (time.strftime("%H:%M:%S"), kind, name, status)
+    failed = status != "ok"
+    if failed != _state.get("last_failed", False):
+        _state["last_failed"] = failed
+        _frog()
+
+
+def _frog():
+    """Colour and tooltip of the frog button in TD's top bar."""
+    comp = parent()
+    try:
+        import tdmcp_core
+        import tdmcp_core.launcher.toolbar as toolbar
+        state, tip = toolbar.status(
+            bool(comp.par.Active.eval()) if hasattr(comp.par, "Active") else True,
+            comp.par.Claudecode.eval() if hasattr(comp.par, "Claudecode") else "",
+            tdmcp_core.VERSION, comp.par.Port.eval(), _state.get("last_failed", False))
+        toolbar.update(state, tip)
+    except Exception:
+        print("tdmcp toolbar error:\n" + traceback.format_exc())
 
 
 def refresh_status():
@@ -159,6 +178,17 @@ def refresh_status():
         comp.par.Claudecode = link.describe(int(comp.par.Port.eval()))
     except Exception as exc:
         comp.par.Claudecode = "status unknown: %s" % exc
+    _frog()
+
+
+def open_launcher():
+    """The frog button in TD's top bar."""
+    try:
+        _server()
+        import tdmcp_core.launcher.bridge as launcher_bridge
+        launcher_bridge.open_launcher(_env(), _state)
+    except Exception:
+        print("tdmcp launcher error:\n" + traceback.format_exc())
 
 
 def handle_key(info, source="keys"):
@@ -241,12 +271,16 @@ def onServerStart(webServerDAT):
         import tdmcp_core.launcher.ui as launcher_ui
         env = _env()
         launcher_ui.ensure(env, parent(), launcher_ui.keys_file(env))
+        import tdmcp_core.launcher.toolbar as toolbar
+        toolbar.install(parent())
     except Exception:
         print("tdmcp launcher setup error:\n" + traceback.format_exc())
+    _frog()
 
 
 def onServerStop(webServerDAT):
     print("tdmcp: server stopped")
+    _frog()
 
 
 def onWebSocketOpen(webServerDAT, client, uri):

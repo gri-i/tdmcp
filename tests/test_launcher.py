@@ -248,3 +248,33 @@ class LocalAndSettingsTests(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ToolbarTests(unittest.TestCase):
+    def test_status(self):
+        from tdmcp_core.launcher import toolbar
+        state, tip = toolbar.status(True, "Claude Code: connected (http://127.0.0.1:40500/mcp)", "1.1.0", 40500)
+        self.assertEqual(state, "ok")
+        self.assertIn("tdmcp 1.1.0 — port 40500", tip)
+        self.assertIn("Claude Code: connected", tip)
+        self.assertEqual(toolbar.status(True, "Claude Code: not connected", "1.1.0", 40500)[0], "error")
+        self.assertEqual(toolbar.status(True, "Claude Code: connected (x)", "1.1.0", 40500, last_failed=True)[0],
+                         "error")
+        state, tip = toolbar.status(False, "Claude Code: connected (x)", "1.1.0", 40500)
+        self.assertEqual(state, "off")
+        self.assertIn("server off", tip)
+
+    def test_icons_written_once(self):
+        from tdmcp_core.launcher import toolbar
+        folder = tempfile.mkdtemp()
+        try:
+            toolbar.write_icons(folder)
+            names = sorted(os.listdir(folder))
+            self.assertEqual(names, ["frog_error.png", "frog_off.png", "frog_ok.png"])
+            with open(os.path.join(folder, "frog_ok.png"), "rb") as fh:
+                self.assertEqual(fh.read(8), b"\x89PNG\r\n\x1a\n")
+            stamp = os.path.getmtime(os.path.join(folder, "frog_ok.png"))
+            toolbar.write_icons(folder)
+            self.assertEqual(os.path.getmtime(os.path.join(folder, "frog_ok.png")), stamp)
+        finally:
+            shutil.rmtree(folder)

@@ -94,6 +94,8 @@ It writes `release/tdmcp-<version>.tox` and `release/tdmcp.tox`; the project sta
 
 ## Launcher
 
+Open it with the hotkey or the **frog button** in TouchDesigner's top bar (next to the palette button, before "Pane Layout"). The frog shows the state: green — server on and Claude Code connected; red — Claude Code not connected or the last request failed; grey — server off. Hover it for version, port and connection. The button lives in TD's own interface, so tdmcp puts it back every time its server starts.
+
 Press the hotkey (parameter **Launcher hotkey**, default `alt+space`) anywhere in TouchDesigner: a dark window with a green accent opens in the middle of the screen. Everything works from the keyboard: ↑↓ choose, Enter run, → deeper, ← back, Backspace on an empty line goes back, Esc closes.
 
 | Tool | What it does |

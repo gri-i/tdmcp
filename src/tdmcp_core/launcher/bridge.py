@@ -17,6 +17,18 @@ def _status(env, message):
         pass
 
 
+def open_launcher(env, state, win=None):
+    """Open the launcher at its root page (the hotkey, the frog button in TD's top bar)."""
+    comp = env.root
+    win = win or ui.ensure(env, comp, ui.keys_file(env))
+    launcher = Launcher(TDContext(env, claude_link))
+    state["launcher"] = launcher
+    ui.render(comp, launcher.view())
+    win.par.winopen.pulse()
+    # the window exists only from the next frame on; then take focus away from the network editor
+    env.lookup("run")("import tdmcp_core.launcher.ui as u; u.focus(op(%r))" % comp.path, delayFrames=1)
+
+
 def handle_key(env, info, state, source="keys"):
     """info: TD's KeyboardInDATInfo (key, character, ctrl, cmd, alt, shift, state).
 
@@ -45,11 +57,6 @@ def handle_key(env, info, state, source="keys"):
         _status(env, "launcher hotkey: %s" % exc)
         return
     if hotkey.matches(spec, info.key, mods):
-        launcher = Launcher(TDContext(env, claude_link))
-        state["launcher"] = launcher
-        ui.render(comp, launcher.view())
-        win.par.winopen.pulse()
-        # the window exists only from the next frame on; then take focus away from the network editor
-        env.lookup("run")("import tdmcp_core.launcher.ui as u; u.focus(op(%r))" % comp.path, delayFrames=1)
+        open_launcher(env, state, win)
     elif hotkey.matches(COPY_PATHS, info.key, mods) or hotkey.matches(COPY_PATHS_WIN, info.key, mods):
         _status(env, TDContext(env).copy_paths())
