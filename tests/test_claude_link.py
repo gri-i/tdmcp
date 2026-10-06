@@ -106,6 +106,17 @@ class LinkTests(unittest.TestCase):
         finally:
             link.POSIX_DIRS, os.environ["PATH"] = saved[0], saved[1]
 
+    def test_connect_installs_the_skill_once(self):
+        repo = os.path.join(self.tmp, "repo")
+        os.makedirs(os.path.join(repo, "skills", "td-generative"))
+        write_text(os.path.join(repo, "skills", "td-generative", "SKILL.md"), "---\nname: td-generative\n---\n")
+        home = os.path.join(self.tmp, "home")
+        text = link.connect(40500, finder=lambda: None, config=self.config, repo=repo, home=home)
+        self.assertIn("skill td-generative installed", text)
+        self.assertTrue(os.path.isfile(os.path.join(home, ".claude", "skills", "td-generative", "SKILL.md")))
+        text = link.connect(40500, finder=lambda: None, config=self.config, repo=repo, home=home)
+        self.assertEqual(text, "already connected: Claude Code has tdmcp at http://localhost:40500/mcp")
+
     def test_broken_config_is_left_alone(self):
         write_text(self.config, "[1, 2]")
         with self.assertRaises(ValueError):

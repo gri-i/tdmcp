@@ -118,17 +118,61 @@ class CallbacksTests(unittest.TestCase):
         import tdmcp_core.claude_link as link
         saved = link.connect, link.describe
         try:
-            link.connect = lambda port: "connected: test %d" % port
+            link.connect = lambda port, repo=None: "connected: test %d" % port
             link.describe = lambda port: "Claude Code: connected (test)"
             self.ns["ui"].status = ""
             self.ns["handle_pulse"]("Connect")
             self.assertEqual(self.ns["ui"].status, "tdmcp: connected: test 40500")
             self.assertEqual(comp.par.Claudecode, "Claude Code: connected (test)")
-            link.connect = lambda port: 1 / 0
+            link.connect = lambda port, repo=None: 1 / 0
             self.ns["handle_pulse"]("Connect")
             self.assertIn("connect failed: division by zero", comp.par.Lasterror)
         finally:
             link.connect, link.describe = saved
+
+    def test_embedded_code_is_unpacked_and_served(self):
+        """A release .tox has no Repo folder: the code comes from DATs inside the component."""
+        ns = {"TDMCP_BUILD_ONLY": True}
+        with open(os.path.join(REPO, "bootstrap.py"), encoding="utf-8") as fh:
+            exec(compile(fh.read(), "bootstrap", "exec"), ns)
+        files = ns["_tdmcp_files"](REPO)
+        self.assertIn("src/tdmcp_core/server.py", [rel for rel, _ in files])
+        self.assertIn("agent/hints/glsl.md", [rel for rel, _ in files])
+
+        class Cell:
+            def __init__(self, val):
+                self.val = val
+
+        class Dat:
+            def __init__(self, text):
+                self.text = text
+
+        dats = {"f%03d" % i: Dat(text) for i, (_rel, text) in enumerate(files)}
+        rows = [[Cell("dat"), Cell("path")]] + [[Cell("f%03d" % i), Cell(rel)] for i, (rel, _t) in enumerate(files)]
+        manifest = type("Manifest", (), {"rows": lambda self: rows})()
+        code = type("Code", (), {"op": lambda self, name: manifest if name == "manifest" else dats.get(name)})()
+        comp = self.ns["parent"]()
+        comp.par.Repo = FakePar("")
+        real_op = comp.op
+        comp.op = lambda name: code if name == "code" else real_op(name)
+        home = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, home, True)
+        saved_home = os.environ.get("HOME")
+        os.environ["HOME"] = home
+        try:
+            self.ns["_state"]["server"] = None
+            resp = self.request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+            self.assertEqual(resp["statusCode"], 200, resp)
+            self.assertIn("get_hints", json.loads(resp["data"])["result"]["instructions"])
+            unpacked = self.ns["_state"]["repo"]
+            self.assertTrue(unpacked.startswith(os.path.join(home, ".tdmcp", "cache")))
+            self.assertTrue(os.path.isfile(os.path.join(unpacked, "agent", "hints", "audio.md")))
+            self.assertFalse(self.ns["_is_dev"]())
+        finally:
+            if saved_home is None:
+                del os.environ["HOME"]
+            else:
+                os.environ["HOME"] = saved_home
 
     def test_crash_returns_500_and_resets(self):
         self.ns["parent"]().par.Repo = FakePar("/nonexistent/repo")

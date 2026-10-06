@@ -22,7 +22,7 @@ def handle_key(env, info, state, source="keys"):
 
     source: "keys" (TD's main window) or "keys_launcher" (the launcher window)."""
     comp = env.root
-    win = ui.ensure(env, comp, ui.keys_file(comp))
+    win = ui.ensure(env, comp, ui.keys_file(env))
     mods = hotkey.pressed_mods(ctrl=info.ctrl, cmd=getattr(info, "cmd", False), alt=info.alt, shift=info.shift)
     launcher = state.get("launcher")
     is_open = bool(getattr(win, "isOpen", False))
@@ -40,7 +40,7 @@ def handle_key(env, info, state, source="keys"):
         return
 
     try:
-        spec = hotkey.parse(comp.par.Hotkey.eval())
+        spec = hotkey.parse(hotkey.effective(comp.par.Hotkey.eval()))
     except ValueError as exc:
         _status(env, "launcher hotkey: %s" % exc)
         return

@@ -42,7 +42,8 @@ def run_cli(args, runner=None):
     """Run the claude CLI with a full PATH (an npm install needs node next to it). Returns (code, output)."""
     env = dict(os.environ)
     env["PATH"] = os.pathsep.join(search_dirs())
-    proc = (runner or subprocess.run)(args, capture_output=True, text=True, timeout=TIMEOUT, env=env)
+    extra = {"creationflags": 0x08000000} if os.name == "nt" else {}  # CREATE_NO_WINDOW: no console flash
+    proc = (runner or subprocess.run)(args, capture_output=True, text=True, timeout=TIMEOUT, env=env, **extra)
     return proc.returncode, ((proc.stdout or "") + (proc.stderr or "")).strip()
 
 
@@ -85,7 +86,44 @@ def _edit_config(change, config=None):
     os.replace(tmp, path)
 
 
-def connect(port, runner=None, finder=find_claude, config=None):
+SKILL = "td-generative"
+
+
+def install_skill(repo, home=None):
+    """Copy skills/td-generative/SKILL.md into ~/.claude/skills, so Claude Code knows the workflow.
+
+    Leaves a symlink alone (a development checkout links the skill to the repo). Returns a note or ''."""
+    source = os.path.join(repo or "", "skills", SKILL, "SKILL.md")
+    if not os.path.isfile(source):
+        return ""
+    folder = os.path.join(home or os.path.expanduser("~"), ".claude", "skills", SKILL)
+    if os.path.islink(folder):
+        return ""
+    target = os.path.join(folder, "SKILL.md")
+    with open(source, encoding="utf-8") as fh:
+        text = fh.read()
+    try:
+        with open(target, encoding="utf-8") as fh:
+            if fh.read() == text:
+                return ""
+    except OSError:
+        pass
+    os.makedirs(folder, exist_ok=True)
+    with open(target, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return "; skill %s installed" % SKILL
+
+
+def connect(port, runner=None, finder=find_claude, config=None, repo=None, home=None):
+    message = _connect(port, runner, finder, config)
+    try:
+        message += install_skill(repo, home)
+    except OSError as exc:
+        message += "; skill not installed: %s" % exc
+    return message
+
+
+def _connect(port, runner, finder, config):
     url = url_for(port)
     if registered(config) == url:
         return "already connected: Claude Code has tdmcp at %s" % url

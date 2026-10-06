@@ -120,6 +120,8 @@ class HotkeyTests(unittest.TestCase):
         self.assertTrue(hotkey.matches(spec, "space", hotkey.pressed_mods(alt=True)))
         self.assertFalse(hotkey.matches(spec, "space", hotkey.pressed_mods(alt=True, shift=True)))
         self.assertEqual(hotkey.parse("option+cmd+k"), ("k", frozenset({"alt", "cmd"})))
+        self.assertEqual(hotkey.effective(""), hotkey.DEFAULT)
+        self.assertEqual(hotkey.effective(" cmd+k "), "cmd+k")
         for bad in ("space", "ctrl+a+b", ""):
             with self.assertRaises(ValueError):
                 hotkey.parse(bad)

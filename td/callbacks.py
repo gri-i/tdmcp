@@ -31,7 +31,48 @@ _TD_NAMES = _state["td_names"]
 
 
 def _repo():
-    return parent().par.Repo.eval()
+    """Where the code comes from: the Repo folder in development, else the code embedded in the
+    component (release .tox), unpacked once into a cache folder on this machine."""
+    comp = parent()
+    repo = comp.par.Repo.eval() if hasattr(comp.par, "Repo") else ""
+    if repo and os.path.isdir(os.path.join(repo, "src", PACKAGE)):
+        return repo
+    code = comp.op("code")
+    if code is None or code.op("manifest") is None:
+        raise FileNotFoundError("tdmcp: package not found, check the Repo folder parameter: %s" % repo)
+    return _unpack(code)
+
+
+def _unpack(code):
+    """Write the embedded files into ~/.tdmcp/cache/<hash>/ (once per distinct code) and return it."""
+    import hashlib
+
+    rows = [(code.op(r[0].val), r[1].val) for r in code.op("manifest").rows()[1:]]
+    digest = hashlib.sha1()
+    for dat, rel in rows:
+        digest.update(rel.encode("utf-8") + b"\0" + dat.text.encode("utf-8"))
+    target = os.path.join(os.path.expanduser("~"), ".tdmcp", "cache", digest.hexdigest()[:12])
+    if _state.get("unpacked") == target and os.path.isdir(target):
+        return target
+    if not os.path.isfile(os.path.join(target, "src", PACKAGE, "__init__.py")):
+        tmp = target + ".part"
+        for dat, rel in rows:
+            path = os.path.join(tmp, *rel.split("/"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(dat.text)
+        if os.path.isdir(target):
+            import shutil
+            shutil.rmtree(target, ignore_errors=True)
+        os.replace(tmp, target)
+    _state["unpacked"] = target
+    return target
+
+
+def _is_dev():
+    comp = parent()
+    repo = comp.par.Repo.eval() if hasattr(comp.par, "Repo") else ""
+    return bool(repo) and os.path.isdir(os.path.join(repo, "src", PACKAGE))
 
 
 def _scan(repo):
@@ -63,8 +104,6 @@ def _server():
     _state["checked"] = now
     repo = _repo()
     src = os.path.join(repo, "src")
-    if not os.path.isdir(os.path.join(src, PACKAGE)):
-        raise FileNotFoundError("tdmcp: package not found, check the Repo folder parameter: %s" % repo)
     stamp = _scan(repo)
     if _state["server"] is not None and stamp == _state["stamp"] and _state.get("src") == src:
         return _state["server"]
@@ -83,6 +122,12 @@ def _server():
     import tdmcp_core.server as server_module
 
     _state["server"] = server_module.Server(_instructions(repo), capture_console=True)
+    _state["repo"] = repo
+    comp = parent()
+    if hasattr(comp.par, "Version"):
+        import tdmcp_core
+        if comp.par.Version.eval() != tdmcp_core.VERSION:
+            comp.par.Version = tdmcp_core.VERSION
     _state["stamp"] = stamp
     if _state.get("loaded"):
         print("tdmcp: code reloaded")
@@ -133,7 +178,7 @@ def handle_pulse(name):
         _server()
         import tdmcp_core.claude_link as link
         if name == "Connect":
-            message = link.connect(int(comp.par.Port.eval()))
+            message = link.connect(int(comp.par.Port.eval()), repo=_state.get("repo"))
         elif name == "Disconnect":
             message = link.disconnect()
         else:
@@ -158,6 +203,8 @@ def _env():
         "port": int(comp.par.Port.eval()),
         "local_only": bool(comp.par.Localonly.eval()),
         "exec_python": bool(comp.par.Execpython.eval()),
+        "repo": _state.get("repo") or "",  # where the code was loaded from (a cache folder in a release)
+        "dev": _is_dev(),
     }
     scope = globals()
     return env_module.Env(
@@ -192,7 +239,8 @@ def onServerStart(webServerDAT):
     try:  # the launcher's keys, panel and window, for components made before stage 6
         _server()
         import tdmcp_core.launcher.ui as launcher_ui
-        launcher_ui.ensure(_env(), parent(), launcher_ui.keys_file(parent()))
+        env = _env()
+        launcher_ui.ensure(env, parent(), launcher_ui.keys_file(env))
     except Exception:
         print("tdmcp launcher setup error:\n" + traceback.format_exc())
 

@@ -6,7 +6,7 @@ import shutil
 import time
 
 from ..tools.common import current_network, current_pane, show, undo_block, walk
-from .hotkey import parse as parse_hotkey
+from .hotkey import effective as effective_hotkey, parse as parse_hotkey
 from .match import FAMILIES
 
 SAFE_NAME = re.compile(r"[^A-Za-z0-9_\-]+")
@@ -79,7 +79,11 @@ class TDContext:
     # -- library -------------------------------------------------------------------------
 
     def library_dir(self):
-        folder = os.path.join(self.comp.par.Repo.eval(), "library")
+        """library/ in the repo while developing; Documents/tdmcp/library on any other machine."""
+        if self.env.config.get("dev") and self.env.config.get("repo"):
+            folder = os.path.join(self.env.config["repo"], "library")
+        else:
+            folder = os.path.join(os.path.expanduser("~"), "Documents", "tdmcp", "library")
         os.makedirs(folder, exist_ok=True)
         return folder
 
@@ -127,7 +131,7 @@ class TDContext:
             ("Port", "Port", str(par.Port.eval())),
             ("Localonly", "Only this computer can connect", onoff(par.Localonly)),
             ("Execpython", "Allow exec_python", onoff(par.Execpython)),
-            ("Hotkey", "Launcher hotkey", par.Hotkey.eval() if hasattr(par, "Hotkey") else ""),
+            ("Hotkey", "Launcher hotkey", effective_hotkey(par.Hotkey.eval() if hasattr(par, "Hotkey") else "")),
         ]
         status = par.Claudecode.eval() if hasattr(par, "Claudecode") else ""
         rows.append(("Connect", "Connect Claude Code", status))
@@ -154,7 +158,8 @@ class TDContext:
             par.Hotkey.val = typed.lower().replace(" ", "")
             return "hotkey %s" % par.Hotkey.eval()
         if key in ("Connect", "Disconnect") and self.link is not None:
-            message = (self.link.connect(int(par.Port.eval())) if key == "Connect" else self.link.disconnect())
+            message = (self.link.connect(int(par.Port.eval()), repo=self.env.config.get("repo"))
+                       if key == "Connect" else self.link.disconnect())
             if hasattr(par, "Claudecode"):
                 par.Claudecode.val = self.link.describe(int(par.Port.eval()))
             return message

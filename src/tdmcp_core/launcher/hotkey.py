@@ -1,6 +1,15 @@
 """Hotkeys as text: 'alt+space', 'ctrl+shift+k', 'cmd+k'. cmd is the Mac command key."""
 
+import os
+
 MODIFIERS = ("ctrl", "cmd", "alt", "shift")
+# Alt+Space opens the window menu on Windows, so the default differs there.
+DEFAULT = "ctrl+shift+space" if os.name == "nt" else "alt+space"
+
+
+def effective(text):
+    """The hotkey a parameter value stands for: empty means the platform default."""
+    return (text or "").strip() or DEFAULT
 ALIASES = {"option": "alt", "opt": "alt", "command": "cmd", "control": "ctrl", "esc": "escape",
            "return": "enter", "del": "delete"}
 

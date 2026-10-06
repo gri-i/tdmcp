@@ -11,11 +11,13 @@ Exit code: 0 ok, 1 tool error, 2 protocol error.
 
 import base64
 import json
+import os
+import tempfile
 import sys
 import urllib.request
 
-PORT = 40500
-SHOT = "/tmp/tdmcp_shot.png"
+PORT = int(os.environ.get("TDMCP_PORT", "40500"))
+SHOT = os.path.join(tempfile.gettempdir(), "tdmcp_shot.png")
 
 
 def call(name, args):

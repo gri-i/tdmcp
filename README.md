@@ -2,7 +2,7 @@
 
 MCP server that runs inside TouchDesigner, so Claude Code can see and edit a live project.
 
-Status: 0.6.0, stage 6 of the roadmap: the launcher.
+Version 1.0.0. macOS (Intel and Apple Silicon) and Windows; TouchDesigner 2025.32050 or newer, checked on 2025.32820 and 2025.33230.
 
 ## Tools
 
@@ -37,26 +37,58 @@ Every tool that changes the project is one undo step (`tdmcp: <tool>` in Edit �
 
 ## Requirements
 
-- TouchDesigner 2025.32050 or newer (tested target: 2025.33230)
-- Claude Code
+- TouchDesigner 2025.32050 or newer (checked: 2025.32820, 2025.33230). Non-Commercial works; textures are capped at 1280 px there.
+- Claude Code (the `claude` CLI).
 
-## Install into a project
+## Install (release)
+
+1. Download `tdmcp-1.0.0.tox` from the GitHub release and drag it into your project (any network; `/project1` is usual).
+2. On the component's **Tdmcp** page press **Connect Claude Code**. It runs `claude mcp add --transport http --scope user tdmcp http://localhost:40500/mcp` and installs the `td-generative` skill into `~/.claude/skills`. Without the CLI it adds only the `tdmcp` entry to `~/.claude.json`, keeping a `.tdmcp-backup` copy.
+3. Save the project. The server starts with it whenever **Server active** is on.
+4. Start a **new** Claude Code chat and ask, for example: «Посмотри, что у меня в таче».
+
+The release carries its code inside (`code` COMP) and unpacks it once into `~/.tdmcp/cache/<hash>/`; no folder next to the project is needed. The `.tox` is built in the oldest TD at hand; loading it into an older build than it was saved in makes TD ask "File load version conflict" — answer OK.
+
+## First phrases
+
+- «Что у меня *тут?» — the network you are looking at.
+- «Почему *этот красный?» — errors of the current operator.
+- «Собери фидбек с шумом и покажи результат» — a recipe, checked with get_errors and a screenshot.
+- «Сделай это аудиореактивным от микрофона» — the audio recipe with source device.
+- «Подними fps» — perf_top, then fixes.
+- «Откати последнее» — undo_last.
+
+## Troubleshooting
+
+| What you see | What to do |
+| --- | --- |
+| Claude Code has no tdmcp tools | TouchDesigner must be running with the project open; start a new Claude Code chat; check the component's **Claude Code** field, press **Connect** again |
+| `Connection refused` on 40500 | **Server active** is off, another program uses the port (change **Port**, press Connect), or the component was deleted |
+| Claude Code field says another port | press **Connect Claude Code** — it re-registers the current port |
+| "Resolution limited to max 1280x1280" | Non-Commercial licence; recipes already scale down, keep your own builds at 1280 or less |
+| Launcher does not open | check **Launcher hotkey** (empty = alt+space on macOS, ctrl+shift+space on Windows); another app may own the combination |
+| A shader edit broke something | `set_dat_text` with `restore` — TD's undo does not cover DAT text |
+| **Last error** shows a server error | the Textport has the traceback; `read_textport` shows it to the agent |
+
+## Development install
 
 1. Open the project in TouchDesigner.
-2. Open the Textport (Dialogs → Textport and DATs) and run one line, with your path to this folder:
+2. In the Textport (Dialogs → Textport and DATs) run one line, with your path to this folder:
 
    ```python
    TDMCP_REPO = '/path/to/tdmcp'; exec(open(TDMCP_REPO + '/bootstrap.py').read())
    ```
 
-   This creates `/project1/tdmcp` with a Web Server DAT on `127.0.0.1:40500`. Save the project.
-3. Connect Claude Code once: press **Connect Claude Code** on the component's Tdmcp page. It runs `claude mcp add --transport http --scope user tdmcp http://localhost:40500/mcp` (the CLI is found even though TD starts with a minimal PATH); without the CLI it adds only the `tdmcp` entry to `~/.claude.json`, keeping a `.tdmcp-backup` copy. The same by hand:
+   This creates `/project1/tdmcp` that loads its code from the folder and reloads it on every change.
+3. Press **Connect Claude Code** as above. Link the skill instead of copying it: `ln -s "$PWD/skills/td-generative" ~/.claude/skills/td-generative`.
 
-   ```sh
-   claude mcp add --transport http --scope user tdmcp http://localhost:40500/mcp
-   ```
+Release build, inside TouchDesigner (best the oldest supported build):
 
-4. Start a **new** Claude Code chat after TouchDesigner is running and ask: «Посмотри, что у меня в таче».
+```python
+TDMCP_REPO = '/path/to/tdmcp'; exec(open(TDMCP_REPO + '/scripts/build_release.py').read())
+```
+
+It writes `release/tdmcp-<version>.tox` and `release/tdmcp.tox`; the project stays as it was.
 
 ## Launcher
 
@@ -91,7 +123,8 @@ The window and its panel exist inside the tdmcp component (`launcher`, `launcher
 | Port | 40500 | 40404 is left free for twozero |
 | Local only | on | refuses connections from other machines |
 | Allow Python execution | on | switches `exec_python` on and off |
-| Repo folder | set by bootstrap | where the code is loaded from |
+| Repo folder (development) | set by bootstrap, empty in a release | where the code is loaded from; empty = the code embedded in the component |
+| Version | read-only | tdmcp version |
 | Connect / Disconnect Claude Code | pulse | registers or removes tdmcp in Claude Code (user scope); the result also shows in TD's status bar |
 | Claude Code | read-only | whether Claude Code knows this server and at which address |
 | Last error | read-only | last failed request or button |

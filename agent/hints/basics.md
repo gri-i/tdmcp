@@ -1,4 +1,4 @@
-# basics — how generative networks behave in TD 2025 (checked on build 2025.33230)
+# basics — how generative networks behave in TD 2025 (checked on builds 2025.33230 and 2025.32820)
 
 - End every chain with a Null (`nullTOP`, `nullCHOP`, `nullPOP`) and point viewers, outputs and references at it: the chain can then change without breaking what depends on it.
 - TD cooks lazily: an operator updates only while something pulls it (a viewer, an output, an expression, a render). A chain nobody looks at stays frozen — and a feedback loop does not grow.

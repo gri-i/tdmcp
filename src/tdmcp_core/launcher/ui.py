@@ -23,7 +23,6 @@ ACCENT = (0.24, 0.86, 0.5)          # green
 SELECTED_BG = (0.07, 0.27, 0.15)
 SELECTED_TEXT = (0.72, 1.0, 0.82)
 FONTS = ("Helvetica Neue", "Segoe UI", "Arial", "Verdana")
-DEFAULT_HOTKEY = "alt+space"
 
 
 def _rgb(par_prefix, comp, color):
@@ -57,13 +56,17 @@ def ensure(env, comp, keys_file):
     if not hasattr(comp.par, "Hotkey"):
         page = next((p for p in comp.customPages if p.name == "Tdmcp"), None) or comp.appendCustomPage("Tdmcp")
         hotkey = page.appendStr("Hotkey", label="Launcher hotkey")[0]
-        hotkey.default = hotkey.val = DEFAULT_HOTKEY
+        hotkey.default = hotkey.val = ""  # empty: alt+space on macOS, ctrl+shift+space on Windows
 
     if comp.op("keys") is None:
         callbacks = comp.create(td.textDAT, "keys_callbacks")
         callbacks.nodeX, callbacks.nodeY = 200, -300
-        callbacks.par.file = keys_file
-        callbacks.par.syncfile = True
+        if env.config.get("dev"):  # development: follow the file in the repo
+            callbacks.par.file = keys_file
+            callbacks.par.syncfile = True
+        else:  # release: the text itself, the unpacked cache folder may be cleaned up
+            with open(keys_file, encoding="utf-8") as fh:
+                callbacks.text = fh.read()
         keys = comp.create(td.keyboardinDAT, "keys")
         keys.nodeX, keys.nodeY = 200, -150
         for docked in list(keys.docked):
@@ -144,5 +147,5 @@ def focus(comp):
         win.setForeground()
 
 
-def keys_file(comp):
-    return os.path.join(comp.par.Repo.eval(), "td", "keys.py")
+def keys_file(env):
+    return os.path.join(env.config.get("repo") or env.root.par.Repo.eval(), "td", "keys.py")
