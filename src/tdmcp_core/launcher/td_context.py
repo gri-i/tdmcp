@@ -1,0 +1,161 @@
+"""The launcher's view of TouchDesigner, built on the same Env the MCP tools use."""
+
+import os
+import re
+import shutil
+import time
+
+from ..tools.common import current_network, current_pane, show, undo_block, walk
+from .hotkey import parse as parse_hotkey
+from .match import FAMILIES
+
+SAFE_NAME = re.compile(r"[^A-Za-z0-9_\-]+")
+
+
+class TDContext:
+    def __init__(self, env, link=None):
+        self.env = env
+        self.comp = env.root
+        self.link = link  # tdmcp_core.claude_link, for Connect / Disconnect in Settings
+        self._types = None
+
+    # -- operators ---------------------------------------------------------------------
+
+    def op_types(self):
+        if self._types is None:
+            names = set()
+            for members in (self.env.families or {}).values():
+                names.update(getattr(cls, "__name__", str(cls)) for cls in members)
+            if not names:
+                names = {k for k in self.env.td_globals if k.endswith(FAMILIES) and k[:1].islower()}
+            self._types = sorted(names)
+        return self._types
+
+    def network(self):
+        return current_network(self.env) or self.env.op("/project1") or self.env.op("/")
+
+    def project_root(self):
+        return self.env.op("/project1") or self.env.op("/")
+
+    def walk(self, root):
+        return walk(self.env, root)
+
+    def selected(self):
+        net = self.network()
+        chosen = list(getattr(net, "selectedChildren", []) or [])
+        return chosen[0] if chosen else getattr(net, "currentChild", None)
+
+    def navigate(self, operator):
+        if operator is not None:
+            show(self.env, [operator])
+
+    def _place(self, operators, undo_name):
+        pane = current_pane(self.env)
+        if pane is not None and hasattr(pane, "placeOPs"):
+            pane.placeOPs(operators, undoName=undo_name)  # the user clicks where it goes, as in TD's own menu
+
+    def create(self, type_name):
+        net = self.network()
+        with undo_block(self.env, "launcher create"):
+            made = net.create(self.env.optype(type_name))
+        self._place([made], "tdmcp: place %s" % made.name)
+        return made
+
+    def open_dat(self, dat, line=None):
+        self.navigate(dat)
+        if hasattr(dat, "openViewer"):
+            dat.openViewer()
+
+    def copy_paths(self):
+        net = self.network()
+        chosen = list(getattr(net, "selectedChildren", []) or [])
+        if not chosen and getattr(net, "currentChild", None) is not None:
+            chosen = [net.currentChild]
+        if not chosen:
+            return "nothing selected"
+        self.env.ui.clipboard = ", ".join(o.path for o in chosen)
+        return "copied %d path(s): %s" % (len(chosen), ", ".join(o.name for o in chosen))
+
+    # -- library -------------------------------------------------------------------------
+
+    def library_dir(self):
+        folder = os.path.join(self.comp.par.Repo.eval(), "library")
+        os.makedirs(folder, exist_ok=True)
+        return folder
+
+    def library(self):
+        folder = self.library_dir()
+        return sorted(os.path.join(folder, f) for f in os.listdir(folder) if f.lower().endswith(".tox"))
+
+    def save_tox(self, name):
+        chosen = self.selected()
+        if chosen is None or not getattr(chosen, "isCOMP", False):
+            return "only a COMP can be saved as .tox: select one (put a chain into a Base COMP first)"
+        name = SAFE_NAME.sub("_", name).strip("_") or chosen.name
+        path = os.path.join(self.library_dir(), name + ".tox")
+        if os.path.exists(path):
+            self._trash(path)
+        chosen.save(path)
+        return "saved %s as %s.tox" % (chosen.path, name)
+
+    def load_tox(self, path):
+        net = self.network()
+        with undo_block(self.env, "launcher insert"):
+            made = net.loadTox(path)
+        self._place([made], "tdmcp: place %s" % made.name)
+        return made
+
+    def _trash(self, path):
+        trash = os.path.join(self.library_dir(), ".trash")
+        os.makedirs(trash, exist_ok=True)
+        base = os.path.splitext(os.path.basename(path))[0]
+        target = os.path.join(trash, "%s-%s.tox" % (base, time.strftime("%Y%m%d-%H%M%S")))
+        shutil.move(path, target)
+        return target
+
+    def delete_tox(self, path):
+        target = self._trash(path)
+        return "deleted %s (kept in library/.trash as %s)" % (os.path.basename(path), os.path.basename(target))
+
+    # -- settings ------------------------------------------------------------------------
+
+    def settings(self):
+        par = self.comp.par
+        onoff = lambda p: "on" if p.eval() else "off"  # noqa: E731
+        rows = [
+            ("Active", "Server", onoff(par.Active)),
+            ("Port", "Port", str(par.Port.eval())),
+            ("Localonly", "Only this computer can connect", onoff(par.Localonly)),
+            ("Execpython", "Allow exec_python", onoff(par.Execpython)),
+            ("Hotkey", "Launcher hotkey", par.Hotkey.eval() if hasattr(par, "Hotkey") else ""),
+        ]
+        status = par.Claudecode.eval() if hasattr(par, "Claudecode") else ""
+        rows.append(("Connect", "Connect Claude Code", status))
+        rows.append(("Disconnect", "Disconnect Claude Code", ""))
+        return rows
+
+    def change_setting(self, key, typed):
+        par = self.comp.par
+        typed = (typed or "").strip()
+        if key in ("Active", "Localonly", "Execpython"):
+            target = getattr(par, key)
+            target.val = not target.eval()
+            return "%s %s" % (key, "on" if target.eval() else "off")
+        if key == "Port":
+            if not typed.isdigit() or not 1024 <= int(typed) <= 65535:
+                return "type a port number 1024..65535, then Enter"
+            par.Port.val = int(typed)
+            return "port %s" % typed
+        if key == "Hotkey":
+            try:
+                parse_hotkey(typed)
+            except ValueError as exc:
+                return str(exc)
+            par.Hotkey.val = typed.lower().replace(" ", "")
+            return "hotkey %s" % par.Hotkey.eval()
+        if key in ("Connect", "Disconnect") and self.link is not None:
+            message = (self.link.connect(int(par.Port.eval())) if key == "Connect" else self.link.disconnect())
+            if hasattr(par, "Claudecode"):
+                par.Claudecode.val = self.link.describe(int(par.Port.eval()))
+            return message
+        return ""

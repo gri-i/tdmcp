@@ -5,3 +5,4 @@ __pycache__/
 Backup/
 CrashAutoSave*
 *.[0-9]*.toe
+library/.trash/

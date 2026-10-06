@@ -116,6 +116,16 @@ def refresh_status():
         comp.par.Claudecode = "status unknown: %s" % exc
 
 
+def handle_key(info, source="keys"):
+    """Every key press in TD (from the keys DATs): the launcher hotkey, launcher keys, copy paths."""
+    try:
+        _server()
+        import tdmcp_core.launcher.bridge as launcher_bridge
+        launcher_bridge.handle_key(_env(), info, _state, source)
+    except Exception:
+        print("tdmcp launcher error:\n" + traceback.format_exc())
+
+
 def handle_pulse(name):
     """Connect / Disconnect buttons of the component."""
     comp = parent()
@@ -179,6 +189,12 @@ def onHTTPRequest(webServerDAT, request, response):
 def onServerStart(webServerDAT):
     print("tdmcp: listening on http://127.0.0.1:%s/mcp" % webServerDAT.par.port.eval())
     refresh_status()
+    try:  # the launcher's keys, panel and window, for components made before stage 6
+        _server()
+        import tdmcp_core.launcher.ui as launcher_ui
+        launcher_ui.ensure(_env(), parent(), launcher_ui.keys_file(parent()))
+    except Exception:
+        print("tdmcp launcher setup error:\n" + traceback.format_exc())
 
 
 def onServerStop(webServerDAT):

@@ -1,0 +1,148 @@
+"""The launcher window inside the tdmcp component: built on demand, redrawn from Launcher.view().
+
+Layout (panel units, y grows upward): title + query on top, a green accent line, 12 rows, a footer.
+Dark background, green accent."""
+
+import os
+
+from .core import VISIBLE
+
+WIDTH = 720
+QUERY_H = 52
+ROW_H = 30
+FOOTER_H = 30
+HEIGHT = QUERY_H + 2 + VISIBLE * ROW_H + FOOTER_H
+TITLE_W = 230
+DETAIL_W = 260
+
+BG = (0.075, 0.078, 0.082)
+FIELD_BG = (0.105, 0.11, 0.115)
+TEXT = (0.88, 0.89, 0.9)
+DIM = (0.52, 0.55, 0.57)
+ACCENT = (0.24, 0.86, 0.5)          # green
+SELECTED_BG = (0.07, 0.27, 0.15)
+SELECTED_TEXT = (0.72, 1.0, 0.82)
+FONTS = ("Helvetica Neue", "Segoe UI", "Arial", "Verdana")
+DEFAULT_HOTKEY = "alt+space"
+
+
+def _rgb(par_prefix, comp, color):
+    for channel, value in zip("rgb", color):
+        setattr(comp.par, par_prefix + channel, value)
+
+
+def _text(td, parent, name, x, y, w, h, size=15, align="left", color=TEXT, bg=None, pad=14):
+    t = parent.create(td.textCOMP, name)
+    t.par.x, t.par.y, t.par.w, t.par.h = x, y, w, h
+    t.par.alignx, t.par.aligny = align, "center"
+    t.par.fontsize = size
+    t.par.textpaddingl = t.par.textpaddingr = pad
+    font = next((f for f in FONTS if f in t.par.font.menuNames), None)
+    if font:
+        t.par.font = font
+    _rgb("fontcolor", t, color)
+    if bg is not None:
+        _rgb("bgcolor", t, bg)
+        t.par.bgalpha = 1
+    else:
+        t.par.bgalpha = 0
+    t.par.text = ""
+    return t
+
+
+def ensure(env, comp, keys_file):
+    """Create whatever is missing: Hotkey parameter, Keyboard In DAT, panel, window. Returns the window."""
+    import td  # only inside TouchDesigner
+
+    if not hasattr(comp.par, "Hotkey"):
+        page = next((p for p in comp.customPages if p.name == "Tdmcp"), None) or comp.appendCustomPage("Tdmcp")
+        hotkey = page.appendStr("Hotkey", label="Launcher hotkey")[0]
+        hotkey.default = hotkey.val = DEFAULT_HOTKEY
+
+    if comp.op("keys") is None:
+        callbacks = comp.create(td.textDAT, "keys_callbacks")
+        callbacks.nodeX, callbacks.nodeY = 200, -300
+        callbacks.par.file = keys_file
+        callbacks.par.syncfile = True
+        keys = comp.create(td.keyboardinDAT, "keys")
+        keys.nodeX, keys.nodeY = 200, -150
+        for docked in list(keys.docked):
+            docked.destroy()  # TD's own callbacks DAT; ours is synced to td/keys.py
+        keys.par.callbacks = callbacks.name
+
+    panel = comp.op("launcher")
+    if panel is None:
+        panel = comp.create(td.containerCOMP, "launcher")
+        panel.nodeX, panel.nodeY = 400, -150
+        panel.par.w, panel.par.h = WIDTH, HEIGHT
+        _rgb("bgcolor", panel, BG)
+        panel.par.bgalpha = 1
+        top = HEIGHT - QUERY_H
+        _text(td, panel, "ui_title", 0, top, TITLE_W, QUERY_H, size=15, color=ACCENT, bg=FIELD_BG, pad=18)
+        _text(td, panel, "ui_query", TITLE_W, top, WIDTH - TITLE_W, QUERY_H, size=20, bg=FIELD_BG, pad=8)
+        line = panel.create(td.containerCOMP, "ui_accent")
+        line.par.x, line.par.y, line.par.w, line.par.h = 0, top - 2, WIDTH, 2
+        _rgb("bgcolor", line, ACCENT)
+        line.par.bgalpha = 1
+        for i in range(VISIBLE):
+            y = top - 2 - (i + 1) * ROW_H
+            _text(td, panel, "row%d" % i, 0, y, WIDTH, ROW_H, size=15, bg=BG)
+            _text(td, panel, "det%d" % i, WIDTH - DETAIL_W, y, DETAIL_W, ROW_H, size=12, align="right", color=DIM)
+        _text(td, panel, "ui_footer", 0, 0, WIDTH, FOOTER_H, size=12, color=DIM, bg=FIELD_BG)
+    for i in range(VISIBLE):
+        det = panel.op("det%d" % i)
+        if det is not None and det.par.layer.eval() < 1:
+            det.par.layer = 1  # draw the detail column over its row's background
+    if comp.op("keys_launcher") is None:
+        # A Keyboard In DAT with no panels hears TD's main window only; this one hears the launcher.
+        keys = comp.create(td.keyboardinDAT, "keys_launcher")
+        keys.nodeX, keys.nodeY = 400, -300
+        for docked in list(keys.docked):
+            docked.destroy()
+        keys.par.callbacks = "keys_callbacks"
+        keys.par.panels = panel.path
+
+    win = comp.op("launcher_win")
+    if win is None:
+        win = comp.create(td.windowCOMP, "launcher_win")
+        win.nodeX, win.nodeY = 600, -150
+        win.par.winop = panel.path
+        win.par.title = "tdmcp"
+        win.par.size = "custom"
+        win.par.winw, win.par.winh = WIDTH, HEIGHT
+        win.par.borders = False
+        win.par.alwaysontop = True
+        win.par.justifyoffsetto = "primarydisplay"
+        win.par.justifyh = win.par.justifyv = "center"
+    return win
+
+
+def render(comp, view):
+    panel = comp.op("launcher")
+    if panel is None:
+        return
+    panel.op("ui_title").par.text = view["title"]
+    panel.op("ui_query").par.text = view["query"] + "▏"
+    for i, (label, detail, selected) in enumerate(view["rows"]):
+        row, det = panel.op("row%d" % i), panel.op("det%d" % i)
+        row.par.text = label
+        det.par.text = detail
+        _rgb("bgcolor", row, SELECTED_BG if selected else BG)
+        _rgb("fontcolor", row, SELECTED_TEXT if selected else TEXT)
+        _rgb("fontcolor", det, ACCENT if selected else DIM)
+    panel.op("ui_footer").par.text = view["footer"]
+
+
+def focus(comp):
+    """Make the launcher window the key window (call a frame after opening it).
+
+    Without this the keys keep going to the network editor behind it, where Backspace deletes the
+    selection and single letters are shortcuts. No text field takes the focus: a focused field would
+    swallow keys before the Keyboard In DAT sees them and log every keystroke into TD's undo."""
+    win = comp.op("launcher_win")
+    if win is not None and getattr(win, "isOpen", False):
+        win.setForeground()
+
+
+def keys_file(comp):
+    return os.path.join(comp.par.Repo.eval(), "td", "keys.py")

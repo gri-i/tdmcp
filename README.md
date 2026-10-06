@@ -2,7 +2,7 @@
 
 MCP server that runs inside TouchDesigner, so Claude Code can see and edit a live project.
 
-Status: 0.5.0, stage 5 of the roadmap: Connect button and status in the component.
+Status: 0.6.0, stage 6 of the roadmap: the launcher.
 
 ## Tools
 
@@ -57,6 +57,21 @@ Every tool that changes the project is one undo step (`tdmcp: <tool>` in Edit �
    ```
 
 4. Start a **new** Claude Code chat after TouchDesigner is running and ask: «Посмотри, что у меня в таче».
+
+## Launcher
+
+Press the hotkey (parameter **Launcher hotkey**, default `alt+space`) anywhere in TouchDesigner: a dark window with a green accent opens in the middle of the screen. Everything works from the keyboard: ↑↓ choose, Enter run, → deeper, ← back, Backspace on an empty line goes back, Esc closes.
+
+| Tool | What it does |
+| --- | --- |
+| Create OP | pieces of a name find the type (`a de ou` → audiodeviceoutCHOP); ←/→ switch family (all, TOP, CHOP, SOP, POP, DAT, COMP, MAT); Enter creates it and you click where it goes, as in TD's own menu |
+| Search OP | `name - type` in the network that was open and below; the editor follows the selection; → enters a COMP |
+| Search Code | text in every DAT of /project1; the editor follows; Enter opens the DAT |
+| Local | `.tox` library in `library/`: Enter inserts and you place it; `+name` saves the selected COMP; cmd/ctrl+delete twice moves a file to `library/.trash` |
+| Copy paths | paths of the selected operators to the clipboard, comma-separated; also cmd/ctrl+shift+C anywhere in TD (plain cmd+C stays TD's own copy) |
+| Settings | server on/off, port, local only, exec_python, hotkey (type the new value, then Enter), Connect/Disconnect Claude Code |
+
+The window and its panel exist inside the tdmcp component (`launcher`, `launcher_win`, `keys`, `keys_launcher`) and are created on demand, also in components made before this stage. A closed window does not cook. When it opens it takes the keyboard (`setForeground`), so typing never reaches the network editor behind it; the logic lives in `src/tdmcp_core/launcher/` and is tested without TD.
 
 ## Generative layer
 
@@ -113,6 +128,7 @@ Test fixtures live in `/project1/fixtures` of `dev.toe`: a small noise → level
 bootstrap.py              creates the component in TD
 td/callbacks.py           Web Server DAT callbacks (bridge + hot reload)
 td/parexec.py             Parameter Execute DAT: Connect / Disconnect buttons
+td/keys.py                Keyboard In DAT callbacks: launcher hotkey and keys
 src/tdmcp_core/           protocol, registry, HTTP layer, tools
 agent/instructions.md     instructions sent to the agent on initialize
 agent/hints/              notes for get_hints
