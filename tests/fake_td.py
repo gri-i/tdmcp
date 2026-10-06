@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 from tdmcp_core.env import Env  # noqa: E402
 
 SUFFIXES = ("COMP", "CHOP", "TOP", "SOP", "DAT", "MAT", "POP")
+MULTI_INPUT = ("compositeTOP", "glslTOP", "mergeCHOP")
 
 
 class PaneType(enum.Enum):
@@ -30,7 +31,8 @@ class FakePage:
 
 class FakePar:
     def __init__(self, name, default, style="Float", page="Common", val=None, expr=None, evaluator=None,
-                 menu=None, custom=False, low=None, high=None, clamp=False, help_text=""):
+                 menu=None, custom=False, low=None, high=None, clamp=False, help_text="", group=None,
+                 labels=None, target=None):
         self.name = name
         self.label = name.capitalize()
         self.default = default
@@ -42,6 +44,10 @@ class FakePar:
         self.bindExpr = ""
         self._evaluator = evaluator
         self.menuNames = menu or []
+        self.menuLabels = labels or [m.capitalize() for m in self.menuNames]
+        self.parGroup = FakePage(group or name)
+        self.target = target  # the operator a DAT/TOP/OP parameter points to
+        self.pulses = 0
         self.isCustom = custom
         self.min, self.max = low, high
         self.clampMin = self.clampMax = clamp
@@ -54,7 +60,72 @@ class FakePar:
     def eval(self):
         if self.mode == ParMode.EXPRESSION:
             return self._evaluator() if self._evaluator else 0
-        return self.val
+        return self.target if self.target is not None else self.val
+
+    def pulse(self):
+        self.pulses += 1
+
+    def reset(self):
+        self.mode = ParMode.CONSTANT
+        self.val = self.default
+
+
+class FakeParGroup(list):
+    @property
+    def name(self):
+        return self[0].parGroup.name
+
+    @property
+    def val(self):
+        return tuple(p.val for p in self)
+
+    @val.setter
+    def val(self, values):
+        for par, value in zip(self, values):
+            par.val = value
+
+
+class FakeParGroups:
+    def __init__(self, owner):
+        self._owner = owner
+
+    def __getattr__(self, name):
+        pars = [p for p in self._owner._pars if p.parGroup.name == name]
+        if not pars:
+            raise AttributeError(name)
+        return FakeParGroup(pars)
+
+
+class FakeConnector:
+    def __init__(self, owner, index, is_input):
+        self.owner = owner
+        self.index = index
+        self.isInput = is_input
+
+    @property
+    def connections(self):
+        if self.isInput:
+            src = self.owner.inputs[self.index] if self.index < len(self.owner.inputs) else None
+            return [src.outputConnectors[0]] if src is not None else []
+        return [o.inputConnectors[o.inputs.index(self.owner)] for o in self.owner.outputs]
+
+    def connect(self, target):
+        if not self.isInput:
+            (target if isinstance(target, FakeConnector) else target.inputConnectors[0]).connect(self.owner)
+            return
+        src = target.owner if isinstance(target, FakeConnector) else target
+        if src.family != self.owner.family and self.owner.family != "COMP":
+            raise RuntimeError("Cannot connect %s to %s" % (src.OPType, self.owner.OPType))
+        while len(self.owner.inputs) <= self.index:
+            self.owner.inputs.append(None)
+        self.owner.inputs[self.index] = src
+
+    def disconnect(self):
+        inputs = self.owner.inputs
+        if self.isInput and self.index < len(inputs):
+            inputs[self.index] = None
+            while inputs and inputs[-1] is None:
+                inputs.pop()
 
 
 class FakeParCollection:
@@ -91,15 +162,28 @@ TYPE_PARS = {
         FakePar("type", "sparse", style="Menu", page="Noise", menu=["sparse", "alligator", "random"]),
         FakePar("period", 1.0, page="Noise", low=0.0, high=10.0, clamp=True, help_text="Size of the noise."),
         FakePar("amp", 1.0, page="Noise", low=0.0, high=1.0),  # slider range only, not clamped
+        FakePar("resetpulse", False, style="Pulse", page="Noise"),
         FakePar("outputresolution", "useinput", style="Menu", page="Common", menu=["useinput", "custom"]),
-        FakePar("resolutionw", 256, style="Int", page="Common", menu=["1280 720", "1920 1080"]),  # presets
+        FakePar("resolutionw", 256, style="Int", page="Common", menu=["1280 720", "1920 1080"],  # presets
+                group="resolution"),
+        FakePar("resolutionh", 256, style="Int", page="Common", group="resolution"),
         FakePar("pageindex", 0, style="Int", page=""),  # internal, no page
     ],
+    "levelTOP": lambda: [FakePar("brightness1", 1.0, page="Pre"), FakePar("opacity", 1.0, page="Post")],
+    "nullTOP": lambda: [],
+    "feedbackTOP": lambda: [FakePar("top", "", style="TOP", page="Feedback")],
+    "compositeTOP": lambda: [FakePar("operand", "over", style="Menu", page="Composite",
+                                     menu=["over", "add", "multiply"])],
+    "glslTOP": lambda: [FakePar("pixeldat", "", style="DAT", page="GLSL"),
+                        FakePar("computedat", "", style="DAT", page="GLSL")],
+    "lfoCHOP": lambda: [FakePar("frequency", 1.0, page="LFO"),
+                        FakePar("wavetype", "sine", style="Menu", page="LFO", menu=["sine", "square"])],
+    "textDAT": lambda: [],
     "selectTOP": lambda: [
         FakePar("top", "", style="TOP", page="Select"),
         FakePar("outputresolution", "useinput", style="Menu", page="Common"),
-        FakePar("resolutionw", 256, style="Int", page="Common"),
-        FakePar("resolutionh", 256, style="Int", page="Common"),
+        FakePar("resolutionw", 256, style="Int", page="Common", group="resolution"),
+        FakePar("resolutionh", 256, style="Int", page="Common", group="resolution"),
         FakePar("format", "useinput", style="Menu", page="Common"),
     ],
     "baseCOMP": lambda: [],
@@ -116,15 +200,24 @@ class FakeOP:
         self.children = []
         self.inputs = []
         self.docked = []
+        self.dock = None
         self.bypass = False
         self.lock = False
+        self.viewer = False
         self.allowCooking = True
+        self.selected = False
+        if self.family in ("SOP", "COMP"):
+            self.display = self.render = False
+        self.nodeX = self.nodeY = 0
+        self.nodeWidth, self.nodeHeight = (160, 130) if self.family == "COMP" else (130, 90)
+        self.parGroup = FakeParGroups(self)
+        self.extensions = []
+        self.ext_inits = 0
         self.comment = ""
         self._errors = errors
         self._warnings = warnings
         self._pars = list(pars or [])
         self.par = FakeParCollection(self)
-        self.selectedChildren = []
         self.currentChild = None
         self.cpuCookTime = 0.0
         self.gpuCookTime = 0.0
@@ -153,6 +246,32 @@ class FakeOP:
         return self._parent
 
     @property
+    def selectedChildren(self):
+        return [c for c in self.children if c.selected]
+
+    @property
+    def current(self):
+        return self._parent is not None and self._parent.currentChild is self
+
+    @current.setter
+    def current(self, value):
+        if value and self._parent is not None:
+            self._parent.currentChild = self
+
+    @property
+    def inputConnectors(self):
+        count = len(self.inputs) + 1 if self.OPType in MULTI_INPUT else 1
+        return [FakeConnector(self, i, True) for i in range(count)]
+
+    @property
+    def outputConnectors(self):
+        return [FakeConnector(self, 0, False)]
+
+    def initializeExtensions(self):
+        self.ext_inits += 1
+        return self.extensions
+
+    @property
     def outputs(self):
         siblings = self._parent.children if self._parent is not None else []
         return [o for o in siblings if self in o.inputs]
@@ -170,9 +289,40 @@ class FakeOP:
                 return None
         return node
 
-    def create(self, optype, name):
+    def create(self, optype, name=None):
         type_name = optype if isinstance(optype, str) else optype.__name__
+        base = name or type_name[:-3].lower()
+        name = base if name and self.op(base) is None else None
+        number = 1
+        while name is None:
+            candidate = "%s%d" % (base.rstrip("0123456789"), number)
+            name = candidate if self.op(candidate) is None else None
+            number += 1
         made = FakeOP(name, type_name, self, pars=TYPE_PARS.get(type_name, lambda: [])())
+        if type_name == "glslTOP":  # TD docks shader DATs to a new GLSL TOP
+            for suffix, par in (("pixel", "pixeldat"), ("compute", "computedat")):
+                dat = FakeOP("%s_%s" % (name, suffix), "textDAT", self)
+                dat.dock = made
+                dat.nodeY = -110
+                made.docked.append(dat)
+                getattr(made.par, par).val = dat.path
+                getattr(made.par, par).target = dat
+            info = FakeOP("%s_info" % name, "infoDAT", self)
+            info.dock = made
+            made.docked.append(info)
+
+            def compile_shader(made=made, info=info):
+                pixel = made.par.pixeldat.target
+                if "oops" in pixel.text:
+                    line = pixel.text[:pixel.text.index("oops")].count("\n") + 1
+                    info.text = ("Pixel Shader Compile Results:\nERROR: %s:%d: 'oops' : undeclared identifier \n"
+                                 "ERROR: 1 compilation errors.  No code generated.\n" % (pixel.path, line))
+                    made._warnings = ("Warning: The GLSL Shader has compile errors (Use Info DAT to see details). "
+                                      "(%s)" % made.path)
+                else:
+                    info.text = "Pixel Shader Compile Results:\nCompiled Successfully\n"
+                    made._warnings = ""
+            made._on_cook = compile_shader
         return made
 
     def destroy(self):
@@ -203,6 +353,8 @@ class FakeOP:
 
     def cook(self, force=False):
         self.cooked += 1
+        if getattr(self, "_on_cook", None):
+            self._on_cook()
 
     def saveByteArray(self, filetype):
         return bytearray(b"\x89PNG\r\n\x1a\nfake")
@@ -213,6 +365,13 @@ class FakePane:
         self.id = pane_id
         self.owner = owner
         self.type = pane_type
+        self.homes = []
+
+    def home(self, zoom=True, op=None):
+        self.homes.append(("home", zoom, op.path if op is not None else None))
+
+    def homeSelected(self, zoom=True):
+        self.homes.append(("selected", zoom))
 
 
 class FakePanes(list):
@@ -222,12 +381,23 @@ class FakePanes(list):
 class FakeUndo:
     def __init__(self):
         self.calls = []
+        self.undoStack = ["Move Node", "Create noise1"]  # newest first, as in TD
+        self.redoStack = []
 
     def startBlock(self, name):
         self.calls.append(("start", name))
+        self.undoStack.insert(0, name)
 
     def endBlock(self):
         self.calls.append(("end",))
+
+    def undo(self):
+        self.calls.append(("undo",))
+        self.redoStack.insert(0, self.undoStack.pop(0))
+
+    def redo(self):
+        self.calls.append(("redo",))
+        self.undoStack.insert(0, self.redoStack.pop(0))
 
 
 class FakeUI:
@@ -305,8 +475,11 @@ def make_world():
     lfo._chans = [FakeChan("chan1", [i / 100.0 for i in range(600)]), FakeChan("chan2", [1.0] * 600)]
 
     tdmcp = FakeOP("tdmcp", "baseCOMP", project1)
-    project1.selectedChildren = [noise, blur]
+    noise.selected = blur.selected = True
     project1.currentChild = blur
+    for operator, x, y in ((noise, 0, 0), (blur, 200, 0), (null, 400, 0), (level, 600, 0), (script, 0, -200),
+                           (table, 200, -200), (base, 400, -200), (tdmcp, -400, 200)):
+        operator.nodeX, operator.nodeY = x, y
 
     def find(path):
         return root.op(path) if path != "/" else root
@@ -315,7 +488,7 @@ def make_world():
     other = FakePane(2, base)
     ui = FakeUI([pane, other, FakePane(3, root, PaneType.PANEL)], current=pane)
     logged = []
-    td_globals = {name: FakeType(name) for name in ("noiseTOP", "selectTOP", "baseCOMP", "lfoCHOP", "textDAT")}
+    td_globals = {name: FakeType(name) for name in set(TYPE_PARS) | {"lfoCHOP", "textDAT", "tableDAT"}}
     td_globals["ParMode"] = ParMode
     env = Env(
         op=find, ui=ui, app=FakeApp(), project=FakeProject(), PaneType=PaneType,

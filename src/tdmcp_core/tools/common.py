@@ -1,5 +1,7 @@
 """Helpers shared by tools: current network, path resolution, compact flags."""
 
+import contextlib
+
 from ..registry import ToolError
 
 SYSTEM_PATHS = ("/local", "/sys", "/ui", "/perform")
@@ -190,6 +192,34 @@ def one_line(text):
     return " | ".join(parts)
 
 
+def compile_errors(operator):
+    """ERROR lines from the info DAT docked to a GLSL operator: TD itself only says 'has compile errors'."""
+    for docked in getattr(operator, "docked", []) or []:
+        if getattr(docked, "OPType", "") == "infoDAT":
+            try:
+                text = docked.text
+            except Exception:
+                return []
+            return [line.strip() for line in text.splitlines()
+                    if line.strip().startswith("ERROR") and "compilation errors" not in line]
+    return []
+
+
+def problem_lines(operator, indent=""):
+    """'errors: ...' and 'warnings: ...' of an operator, with GLSL compile errors spelled out."""
+    lines = []
+    for label, getter in (("errors", "errors"), ("warnings", "warnings")):
+        try:
+            text = getattr(operator, getter)()
+        except Exception:
+            text = ""
+        if text:
+            lines.append("%s%s: %s" % (indent, label, one_line(text)))
+            if "compile error" in text:
+                lines.extend("%s  %s" % (indent, line) for line in compile_errors(operator))
+    return lines
+
+
 def page_name(par):
     return getattr(getattr(par, "page", None), "name", "") or ""
 
@@ -208,3 +238,65 @@ def is_changed(par):
 
 def is_pulse(par):
     return str(getattr(par, "style", "")) in ("Pulse", "Momentary")
+
+
+# -- editing helpers ---------------------------------------------------------
+
+@contextlib.contextmanager
+def undo_block(env, name):
+    """Everything inside is one step of TouchDesigner's undo (Ctrl+Z)."""
+    undo = getattr(env.ui, "undo", None)
+    if undo is None:
+        yield
+        return
+    undo.startBlock("tdmcp: " + name)
+    try:
+        yield
+    finally:
+        undo.endBlock()
+
+
+def resolve_comp(env, path):
+    """A COMP to work in: path, or *here."""
+    target = resolve(env, path)
+    if not getattr(target, "isCOMP", False):
+        raise ToolError("%s is a %s, not a COMP" % (target.path, target.OPType))
+    return target
+
+
+def destroy(operator):
+    """Destroy an operator together with the DATs docked to it (a GLSL TOP's shaders...)."""
+    for docked in list(getattr(operator, "docked", []) or []):
+        try:
+            docked.destroy()
+        except Exception:
+            pass
+    operator.destroy()
+
+
+def show(env, operators, select=True):
+    """Point the user's network editor at operators: open their network, select and frame them.
+
+    Returns a line for the tool result, or '' when there is no network editor."""
+    operators = [o for o in operators if o is not None]
+    pane = current_pane(env)
+    if pane is None or not operators:
+        return ""
+    network = operators[0].parent()
+    try:
+        if pane.owner is None or pane.owner.path != network.path:
+            pane.owner = network
+        if select:
+            for child in network.children:
+                if getattr(child, "selected", False):
+                    child.selected = False
+            for operator in operators:
+                operator.selected = True
+            operators[-1].current = True
+        if len(operators) == 1:
+            pane.home(zoom=False, op=operators[0])
+        else:
+            pane.homeSelected(zoom=True)
+    except Exception as exc:
+        return "editor: could not show %s (%s)" % (network.path, exc)
+    return "editor: showing %s" % network.path

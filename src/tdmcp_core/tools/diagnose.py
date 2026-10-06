@@ -3,7 +3,7 @@
 import time
 
 from .. import console
-from .common import clip, one_line, par_mode, resolve, walk
+from .common import clip, compile_errors, one_line, par_mode, resolve, walk
 
 MAX_LISTED = 60
 _fps_sample = {}  # last (absTime.frame, wall time) seen by perf_top, for a measured frame rate
@@ -27,10 +27,12 @@ def get_errors(env, path=None, recursive=True, include_log=True):
         except Exception:
             err, warn = "", ""
         label = "%s (%s)" % (operator.path, operator.OPType)
+        details = compile_errors(operator) if "compile error" in (err or warn or "") else []
+        details = "".join("\n      " + line for line in details)
         if err:
-            errors.append("  %s: %s" % (label, one_line(err)))
+            errors.append("  %s: %s%s" % (label, one_line(err), details))
         elif warn:
-            warnings.append("  %s: %s" % (label, one_line(warn)))
+            warnings.append("  %s: %s%s" % (label, one_line(warn), details))
         if not err:
             for par in operator.pars():
                 if par_mode(par) == "EXPRESSION":

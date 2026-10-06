@@ -2,7 +2,7 @@
 
 MCP server that runs inside TouchDesigner, so Claude Code can see and edit a live project.
 
-Status: 0.2.0, stage 2 of the roadmap: read tools and `exec_python`.
+Status: 0.3.0, stage 3 of the roadmap: read and write tools.
 
 ## Tools
 
@@ -19,7 +19,19 @@ Status: 0.2.0, stage 2 of the roadmap: read tools and `exec_python`.
 | `read_dat`, `read_chop` | DAT text or table with line numbers; CHOP channels, downsampled |
 | `read_textport`, `clear_textport` | tdmcp's copy of the console (print output and script errors) |
 | `screenshot_top` | a TOP as PNG, 512 px on the long side by default |
+| `create_op` | one operator in free space right of the network, optionally wired in (or into an existing wire) |
+| `set_pars` | values, expressions, binds, pulses, defaults, parameter groups, flags, comment; checked before anything changes |
+| `connect`, `disconnect` | wiring, including COMP connectors |
+| `delete_ops` | delete operators with their docked DATs |
+| `set_dat_text` | whole text, find/replace or append; GLSL compile errors come back at once; `restore` brings back the previous text |
+| `navigate_to` | show an operator in the user's network editor |
+| `reinit_extension` | re-initialize a COMP's extensions |
+| `undo_last` | undo or redo the last TD steps, whoever made them |
+| `build_network` | several operators in one call: create, set up (`$id` references, shader/script code), wire, lay out; `dry_run` returns the plan |
+| `layout` | tidy operators into chains wired left to right |
 | `exec_python` | Python inside TD as one undo step; `op()` resolves against *here |
+
+Every tool that changes the project is one undo step (`tdmcp: <tool>` in Edit → Undo), and the user's network editor follows the change.
 
 ## Requirements
 
@@ -60,7 +72,9 @@ Status: 0.2.0, stage 2 of the roadmap: read tools and `exec_python`.
 - On each request the bridge checks file times (at most twice a second) and reloads `tdmcp_core` when anything changed, so code edits apply without touching TD.
 - TD re-runs the callbacks module every time the DAT cooks (with Sync to File, that is every request), so the bridge keeps its state on `sys._tdmcp_bridge`, not in module globals.
 - The console is captured by wrapping `sys.stdout`/`sys.stderr` once per TD process (`sys._tdmcp_console`, 3000 lines). Output still reaches the Textport; other plugins that wrap the streams keep working.
-- `describe_op_type` creates a probe operator inside `tdmcp/scratch` (cooking off) and destroys it at once; results are cached until the next reload.
+- `describe_op_type` creates a probe operator inside `tdmcp/scratch` (cooking off) and destroys it at once; results are cached until the next reload. `create_op` and `build_network` use the same probes to check parameter names before they change anything.
+- TD's undo does not record DAT text set from Python, so `set_dat_text` keeps up to 20 earlier texts per DAT on `sys._tdmcp_dat_history`.
+- After some changes TD records its own "Move Node" steps (docked DATs settling); `undo_last` folds them into the real step.
 - `tdmcp_core` never imports `td`: TD objects arrive in an `Env`, which keeps the core testable outside TD.
 - Every request is logged in the `log` Table DAT inside the component.
 

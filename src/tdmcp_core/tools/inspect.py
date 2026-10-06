@@ -7,12 +7,13 @@ from ..env import td_module
 from ..registry import ToolError
 from .common import (
     clip, current_network, describe_inputs, describe_par, family, flags, fmt_value,
-    is_changed, is_hidden, is_pulse, one_line, page_name, resolve, resolve_many, walk,
+    is_changed, is_hidden, is_pulse, page_name, problem_lines, resolve, resolve_many, walk,
 )
 
 MAX_PAR_LINES = 300
 TYPE_NAME = re.compile(r"^[A-Za-z][A-Za-z0-9]*$")
 _type_cache = {}
+_info_cache = {}  # type name -> (par infos, par groups, flags) of a fresh operator
 
 
 # -- get_op ----------------------------------------------------------------
@@ -57,12 +58,7 @@ def _op_block(operator, all_pars):
     comment = getattr(operator, "comment", "")
     if comment:
         lines.append("comment: %s" % comment)
-    errors = operator.errors()
-    warnings = operator.warnings()
-    if errors:
-        lines.append("errors: %s" % one_line(errors))
-    if warnings:
-        lines.append("warnings: %s" % one_line(warnings))
+    lines.extend(problem_lines(operator))
 
     pars = [p for p in operator.pars() if not is_hidden(p)]
     if all_pars:
@@ -193,6 +189,29 @@ def describe_op_type(env, type, pars=None):
         probe.destroy()
     _type_cache[key] = text
     return text
+
+
+def type_info(env, type):
+    """Parameter infos, parameter groups and flags of a fresh operator of a type (cached)."""
+    from .pars import available_flags, describe_pars
+
+    if type in _info_cache:
+        return _info_cache[type]
+    cls = env.optype(type) if TYPE_NAME.match(type or "") else None
+    if cls is None:
+        close = difflib.get_close_matches(type or "", sorted(_known_types(env)), n=6, cutoff=0.5)
+        hint = ("; did you mean: %s" % ", ".join(close)) if close else ""
+        raise ToolError("unknown operator type '%s'%s" % (type, hint))
+    probe = _scratch(env).create(cls, "probe")
+    try:
+        infos, groups = describe_pars(probe)
+        result = (infos, groups, available_flags(probe))
+    finally:
+        for docked in list(getattr(probe, "docked", [])):
+            docked.destroy()
+        probe.destroy()
+    _info_cache[type] = result
+    return result
 
 
 # -- find_ops --------------------------------------------------------------

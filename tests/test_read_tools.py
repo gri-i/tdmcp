@@ -62,11 +62,11 @@ class GetOpTests(Base):
 class DescribeTypeTests(Base):
     def test_describe_and_cleanup(self):
         text = self.text("describe_op_type", type="noiseTOP")
-        self.assertIn("noiseTOP — 5 parameters, pages: Noise, Common", text)
+        self.assertIn("noiseTOP — 7 parameters, pages: Noise, Common", text)
         self.assertIn("type  Menu  default 'sparse'  [sparse|alligator|random]", text)
         self.assertIn("period  Float  default 1  range 0..10", text)
         self.assertIn("  amp  Float  default 1\n", text)  # an unclamped slider range is not a limit
-        self.assertTrue(text.endswith("  resolutionw  Int  default 256"), text)  # presets are not a menu
+        self.assertIn("  resolutionw  Int  default 256\n", text)  # numeric presets are not a menu
         self.assertNotIn("pageindex", text)
         scratch = self.env.root.op("scratch")
         self.assertFalse(scratch.allowCooking)
