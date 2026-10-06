@@ -4,3 +4,4 @@ __pycache__/
 *.toe.bak
 Backup/
 CrashAutoSave*
+*.[0-9]*.toe

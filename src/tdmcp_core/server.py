@@ -44,10 +44,13 @@ def parse_build(app):
 
 
 class Server:
-    def __init__(self, instructions=""):
+    def __init__(self, instructions="", capture_console=False):
         self.registry = build_registry()
         self.protocol = Protocol(self.registry, instructions)
         self.sessions = set()
+        if capture_console:
+            from . import console
+            console.install()
 
     # -- responses ---------------------------------------------------------
 

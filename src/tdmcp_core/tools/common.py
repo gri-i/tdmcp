@@ -100,3 +100,111 @@ def clip(text, limit=MAX_CHARS):
     if len(text) <= limit:
         return text
     return text[:limit] + "\n… truncated %d characters" % (len(text) - limit)
+
+
+def resolve_many(env, path=None, paths=None):
+    """Operators named by path/paths, or *this when neither is given."""
+    if paths:
+        return [resolve(env, p) for p in paths]
+    if path:
+        return [resolve(env, path)]
+    here = current_network(env)
+    current = getattr(here, "currentChild", None) if here is not None else None
+    if current is None:
+        raise ToolError("no operator given and none is current in the network editor")
+    return [current]
+
+
+def walk(env, root, include_system=False, max_depth=None):
+    """All operators under root (not root itself), skipping system networks and tdmcp."""
+    stack = [(child, 1) for child in reversed(list(root.children))]
+    while stack:
+        operator, depth = stack.pop()
+        if (not include_system and is_system(operator.path)) or is_ours(env, operator):
+            continue
+        yield operator
+        if getattr(operator, "isCOMP", False) and (max_depth is None or depth < max_depth):
+            stack.extend((child, depth + 1) for child in reversed(list(operator.children)))
+
+
+def family(operator):
+    fam = getattr(operator, "family", None)
+    if fam:
+        return str(fam)
+    optype = operator.OPType
+    for suffix in ("COMP", "CHOP", "TOP", "SOP", "DAT", "MAT", "POP"):
+        if optype.endswith(suffix):
+            return suffix
+    return ""
+
+
+def par_mode(par):
+    """'CONSTANT', 'EXPRESSION', 'EXPORT' or 'BIND'."""
+    mode = getattr(par, "mode", None)
+    name = getattr(mode, "name", None) or str(mode)
+    return name.split(".")[-1].upper()
+
+
+def fmt_value(value, limit=200):
+    if isinstance(value, float):
+        text = ("%.6g" % value)
+    elif isinstance(value, str):
+        text = repr(value)
+    elif hasattr(value, "path") and not isinstance(value, (list, tuple)):
+        text = value.path  # an OP reference
+    else:
+        text = repr(value)
+    if len(text) > limit:
+        text = text[:limit] + "…"
+    return text
+
+
+def describe_par(par):
+    """One line: 'name = value', with the expression, export or bind shown."""
+    mode = par_mode(par)
+    if mode == "EXPRESSION":
+        try:
+            evaluated = fmt_value(par.eval())
+        except Exception as exc:
+            evaluated = "ERROR %s" % exc
+        return "%s = expr %s -> %s" % (par.name, par.expr, evaluated)
+    if mode == "BIND":
+        return "%s = bind %s" % (par.name, getattr(par, "bindExpr", ""))
+    if mode == "EXPORT":
+        source = getattr(par, "exportOP", None)
+        return "%s = export from %s" % (par.name, source.path if source is not None else "?")
+    return "%s = %s" % (par.name, fmt_value(par.val))
+
+
+def one_line(text):
+    """TD error text spans several lines ('..., line 1, in <module>', 'Context: ...'); keep it on one."""
+    parts = []
+    for raw in str(text or "").splitlines():
+        part = raw.strip()
+        if not part:
+            continue
+        if parts and part.startswith(","):
+            parts[-1] += part
+        else:
+            parts.append(part)
+    return " | ".join(parts)
+
+
+def page_name(par):
+    return getattr(getattr(par, "page", None), "name", "") or ""
+
+
+def is_hidden(par):
+    """Internal parameters with no page, such as 'pageindex'."""
+    return not page_name(par)
+
+
+def is_changed(par):
+    flag = getattr(par, "isDefault", None)
+    if flag is not None:
+        return not flag
+    return par_mode(par) != "CONSTANT" or par.val != par.default
+
+
+def is_pulse(par):
+    return str(getattr(par, "style", "")) in ("Pulse", "Momentary")

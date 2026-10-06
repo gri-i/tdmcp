@@ -95,7 +95,14 @@ class ProtocolTests(unittest.TestCase):
 
     def test_tools_list(self):
         names = [t["name"] for t in self.proto.handle(rpc("tools/list"), self.env)["result"]["tools"]]
-        self.assertEqual(names, ["get_context", "list_ops"])
+        self.assertEqual(names, [
+            "get_context", "list_ops", "get_op", "describe_op_type", "find_ops", "search", "get_errors",
+            "perf_top", "read_dat", "read_chop", "read_textport", "clear_textport", "screenshot_top",
+            "exec_python"])
+        read_only = {t["name"]: t["annotations"]["readOnlyHint"]
+                     for t in self.proto.handle(rpc("tools/list"), self.env)["result"]["tools"]}
+        self.assertFalse(read_only["exec_python"])
+        self.assertTrue(read_only["get_op"])
 
     def test_bad_arguments_are_tool_errors(self):
         res = self.proto.handle(rpc("tools/call", {"name": "list_ops", "arguments": {"depth": 9}}), self.env)["result"]

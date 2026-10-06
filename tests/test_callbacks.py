@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import sys
 import tempfile
 import time
 import unittest
@@ -37,6 +38,7 @@ class FakeTable:
 
 class CallbacksTests(unittest.TestCase):
     def setUp(self):
+        sys.__dict__.pop("_tdmcp_bridge", None)
         # A copy of the repo, so the test can edit files to trigger a reload.
         self.tmp = tempfile.mkdtemp()
         for sub in ("src", "agent", "td"):
@@ -56,11 +58,16 @@ class CallbacksTests(unittest.TestCase):
             "ui": env.ui, "app": env.app, "project": env.project, "PaneType": PaneType,
             "__name__": "callbacks",
         }
+        self.run_module()
+
+    def run_module(self):
+        """Execute callbacks.py in the same namespace, as TD does on every cook of the DAT."""
         with open(os.path.join(self.tmp, "td", "callbacks.py"), encoding="utf-8") as fh:
             exec(compile(fh.read(), "callbacks", "exec"), self.ns)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
+        sys.__dict__.pop("_tdmcp_bridge", None)
 
     def request(self, payload):
         req = {"method": "POST", "uri": "/mcp", "clientAddress": "127.0.0.1:5555", "data": json.dumps(payload)}
@@ -76,6 +83,15 @@ class CallbacksTests(unittest.TestCase):
         text = json.loads(resp["data"])["result"]["content"][0]["text"]
         self.assertIn("*here (network): /project1", text)
         self.assertEqual(self.table.rows[-1][2], "get_context")
+
+    def test_state_survives_module_rerun(self):
+        self.request({"jsonrpc": "2.0", "id": 1, "method": "ping"})
+        first = self.ns["_state"]["server"]
+        self.run_module()  # TD recompiles the DAT; globals now hold our own names too
+        self.request({"jsonrpc": "2.0", "id": 2, "method": "ping"})
+        self.assertIs(self.ns["_state"]["server"], first)
+        self.assertNotIn("json", self.ns["_TD_NAMES"])
+        self.assertIn("op", self.ns["_TD_NAMES"])
 
     def test_hot_reload(self):
         self.request({"jsonrpc": "2.0", "id": 1, "method": "ping"})

@@ -5,6 +5,10 @@ TouchDesigner to the tdmcp_core package and reloads that package whenever its
 files change, so code edits apply without touching TD.
 """
 
+# Names TouchDesigner puts into every DAT script (op, ui, ParMode, operator
+# classes...), captured before this module adds its own.
+_TD_NAMES = [name for name in globals() if not name.startswith("__")]
+
 import json
 import os
 import sys
@@ -14,8 +18,16 @@ import traceback
 PACKAGE = "tdmcp_core"
 RESCAN_SECONDS = 0.5
 LOG_ROWS = 200
+BRIDGE = 2  # bump when the shape of the state below changes
 
-_state = {"server": None, "stamp": None, "checked": 0.0}
+# TD re-runs this module whenever the DAT cooks (with Sync to File on, that is
+# every request), so module globals do not survive between requests. The state
+# lives on `sys` instead, and the TD names are kept from the first, clean run.
+_state = sys.__dict__.setdefault("_tdmcp_bridge", {})
+if _state.get("bridge") != BRIDGE:
+    _state.clear()
+    _state.update(bridge=BRIDGE, server=None, stamp=None, checked=0.0, td_names=_TD_NAMES)
+_TD_NAMES = _state["td_names"]
 
 
 def _repo():
@@ -70,7 +82,7 @@ def _server():
             del sys.modules[name]
     import tdmcp_core.server as server_module
 
-    _state["server"] = server_module.Server(_instructions(repo))
+    _state["server"] = server_module.Server(_instructions(repo), capture_console=True)
     _state["stamp"] = stamp
     if _state.get("loaded"):
         print("tdmcp: code reloaded")
@@ -96,9 +108,12 @@ def _env():
         "local_only": bool(comp.par.Localonly.eval()),
         "exec_python": bool(comp.par.Execpython.eval()),
     }
+    scope = globals()
     return env_module.Env(
         op=op, ui=ui, app=app, project=project, PaneType=PaneType,
         root=comp, config=config, log=_log,
+        td_globals={name: scope[name] for name in _TD_NAMES if name in scope},
+        absTime=scope.get("absTime"), families=scope.get("families"),
     )
 
 
