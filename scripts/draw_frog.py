@@ -10,43 +10,48 @@ import io
 import os
 import sys
 
-from PIL import Image, ImageDraw
+from PIL import Image
 
-SIZE, SCALE = 64, 8
-COLORS = {  # state: (face, dark lines)
-    "ok": ((61, 219, 128, 255), (18, 92, 50, 255)),        # the launcher's green accent
-    "error": ((232, 86, 72, 255), (110, 30, 24, 255)),
-    "off": ((128, 134, 138, 255), (60, 64, 66, 255)),
+SIZE, SCALE = 64, 4          # a 16x16 pixel grid, each pixel 4x4
+GRID = [                     # . clear, G face, L light, D dark, W white, K pupil, P cheek
+    "................",
+    "..LLLL....LLLL..",
+    ".LWWWWG..GWWWWL.",
+    ".GWWKKG..GWWKKG.",
+    ".GWWKKGGGGWWKKG.",
+    ".GGWWGGGGGGWWGG.",
+    "GGGGGGGGGGGGGGGG",
+    "GGGGGGDGGDGGGGGG",
+    "GPPGGGGGGGGGGPPG",
+    "GGDGGGGGGGGGGDGG",
+    ".GGDDDDDDDDDDGG.",
+    ".GGGGGGGGGGGGGG.",
+    "..GGGGGGGGGGGG..",
+    "...GG......GG...",
+    "..GGGG....GGGG..",
+    "................",
+]
+COLORS = {  # state: (face, light, dark)
+    "ok": ((61, 219, 128, 255), (140, 240, 180, 255), (18, 92, 50, 255)),   # the launcher's green accent
+    "error": ((232, 86, 72, 255), (250, 160, 150, 255), (110, 30, 24, 255)),
+    "off": ((128, 134, 138, 255), (180, 186, 190, 255), (60, 64, 66, 255)),
 }
 OUT = os.path.join(os.path.dirname(__file__), "..", "src", "tdmcp_core", "launcher", "frog_icons.py")
 
 
-def frog(face, dark):
-    w = SIZE * SCALE
-    im = Image.new("RGBA", (w, w), (0, 0, 0, 0))
-    d = ImageDraw.Draw(im)
-
-    def ellipse(x0, y0, x1, y1, fill):
-        d.ellipse([x0 * SCALE, y0 * SCALE, x1 * SCALE, y1 * SCALE], fill=fill)
-
-    ellipse(6, 8, 28, 30, face)          # eye bumps
-    ellipse(36, 8, 58, 30, face)
-    ellipse(3, 18, 61, 58, face)         # head
-    for x in (10, 40):                   # eyes: white, pupil, glint
-        ellipse(x, 12, x + 14, 26, (255, 255, 255, 255))
-        ellipse(x + 4, 15, x + 12, 24, (20, 22, 24, 255))
-        ellipse(x + 5.5, 16, x + 8.5, 19, (255, 255, 255, 255))
-    ellipse(27, 33, 29.5, 35.5, dark)    # nostrils
-    ellipse(34.5, 33, 37, 35.5, dark)
-    d.arc([14 * SCALE, 26 * SCALE, 50 * SCALE, 48 * SCALE], start=25, end=155, fill=dark, width=int(2.6 * SCALE))
-    ellipse(9, 36, 16, 42, (255, 140, 150, 110))   # cheeks
-    ellipse(48, 36, 55, 42, (255, 140, 150, 110))
-    return im.resize((SIZE, SIZE), Image.LANCZOS)
+def frog(face, light, dark):
+    palette = {"G": face, "L": light, "D": dark, "W": (255, 255, 255, 255), "K": (16, 18, 20, 255),
+               "P": (255, 150, 160, 255), ".": (0, 0, 0, 0)}
+    im = Image.new("RGBA", (16, 16))
+    for y, row in enumerate(GRID):
+        for x, cell in enumerate(row):
+            im.putpixel((x, y), palette[cell])
+    return im.resize((SIZE, SIZE), Image.NEAREST)
 
 
 def main():
     images = {state: frog(*colors) for state, colors in COLORS.items()}
-    lines = ['"""The frog button\'s icons (64x64 PNG, drawn for tdmcp), base64 so they ship inside the release .tox.',
+    lines = ['"""The frog button\'s icons (16x16 pixel art at 64x64, drawn for tdmcp), base64 so they ship inside the release .tox.',
              "", 'Made by scripts/draw_frog.py; edit that script, not this file."""', "", "PNG = {"]
     for state, im in images.items():
         buf = io.BytesIO()
@@ -62,7 +67,7 @@ def main():
         sheet = Image.new("RGBA", (3 * 80 + 20, 130), (40, 40, 40, 255))
         for i, im in enumerate(images.values()):
             sheet.alpha_composite(im, (10 + i * 80, 8))
-            sheet.alpha_composite(im.resize((20, 20), Image.LANCZOS), (30 + i * 80, 100))
+            sheet.alpha_composite(im.resize((20, 20), Image.NEAREST), (30 + i * 80, 100))
         sheet.save("/tmp/frog_preview.png")
     print("wrote", os.path.normpath(OUT))
 
