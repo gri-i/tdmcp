@@ -40,6 +40,8 @@ def namespace(env):
     selected = list(getattr(here, "selectedChildren", []) or []) if here is not None else []
     td = td_module()
     ns = {k: v for k, v in vars(td).items() if not k.startswith("_")} if td is not None else {}
+    if td is not None:
+        ns["td"] = td
     ns.update(env.td_globals)
     ns.pop("parent", None)  # would point at the tdmcp component, not at the user's network
     ns.update(op=HereOp(env, here), here=here, me=here, this=current, selected=selected)

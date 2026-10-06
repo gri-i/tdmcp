@@ -206,7 +206,7 @@ class FakeOP:
         self.viewer = False
         self.allowCooking = True
         self.selected = False
-        if self.family in ("SOP", "COMP"):
+        if self.family in ("SOP", "POP", "COMP"):
             self.display = self.render = False
         self.nodeX = self.nodeY = 0
         self.nodeWidth, self.nodeHeight = (160, 130) if self.family == "COMP" else (130, 90)
@@ -299,6 +299,9 @@ class FakeOP:
             name = candidate if self.op(candidate) is None else None
             number += 1
         made = FakeOP(name, type_name, self, pars=TYPE_PARS.get(type_name, lambda: [])())
+        if type_name == "geometryCOMP":  # TD 2025 puts a torus POP into a new Geometry COMP
+            torus = FakeOP("torus1", "torusPOP", made)
+            torus.display = torus.render = True
         if type_name == "glslTOP":  # TD docks shader DATs to a new GLSL TOP
             for suffix, par in (("pixel", "pixeldat"), ("compute", "computedat")):
                 dat = FakeOP("%s_%s" % (name, suffix), "textDAT", self)

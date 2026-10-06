@@ -3,7 +3,7 @@
 import re
 
 from ..registry import ToolError
-from .common import clip, destroy, one_line, resolve_comp, show, undo_block
+from .common import clip, destroy, problem_lines, resolve_comp, show, undo_block
 from .edit import _free_input, check_name
 from .inspect import type_info
 from .layout import arrange, free_origin, move
@@ -37,6 +37,7 @@ class Plan:
         self.problems = []
         self.replaced = []
         self.ids = {}
+        self.step = "start"
 
     def check(self):
         names = set()
@@ -79,7 +80,7 @@ class Plan:
         if name in names:
             self.problems.append("%s: name '%s' used twice" % (node_id, name))
         names.add(name)
-        existing = self.parent.op(name)
+        existing = self.parent.op(name) if self.parent is not None else None
         if existing is not None:
             if self.replace:
                 self.replaced.append(existing)
@@ -116,13 +117,69 @@ class Plan:
             return refs[ref]
         if ref in self.ids:
             return self.ids[ref] if check_only else None
-        target = self.env.op(ref) if ref.startswith("/") else self.parent.op(ref)
+        if ref.startswith("/"):
+            target = self.env.op(ref)
+        elif self.parent is not None:
+            target = self.parent.op(ref)
+        else:
+            return None
         if target is not None and any(target.path == r.path for r in self.replaced):
             return None  # about to be rebuilt; refer to it by its node id
         return target
 
+    def execute(self, refs):
+        """Create, set up, wire and lay out the checked nodes in self.parent. Adds to refs (id -> OP).
+
+        Returns [(node, op, changes)] and the wires made. self.step names the step that failed."""
+        env, parent = self.env, self.parent
+        done, wired = [], []
+        for old in self.replaced:
+            self.step = "removing " + old.path
+            destroy(old)
+        left, top = free_origin(parent)
+        for node in self.nodes:
+            self.step = "creating " + node["id"]
+            refs[node["id"]] = parent.create(env.optype(node["type"]), node.get("name") or node["id"])
+        for node in self.nodes:
+            made = refs[node["id"]]
+            self.step = "setting up " + node["id"]
+            if node.get("text") is not None:
+                made.text = substitute(node["text"], refs)
+            for par, code in (node.get("code") or {}).items():
+                dat = getattr(made.par, par).eval()
+                if dat is None:
+                    raise ToolError("%s.%s points to no DAT" % (made.name, par))
+                dat.text = substitute(code, refs)
+            changes = [apply_spec(env, made, n, s, refs) for n, s in (node.get("pars") or {}).items()]
+            changes.extend(apply_flags(made, node.get("flags")))
+            if node.get("comment"):
+                made.comment = node["comment"]
+            done.append((node, made, changes))
+        for conn in self.connections:
+            self.step = "wiring %s -> %s" % (conn["from"], conn["to"])
+            src = self._endpoint(conn["from"], refs=refs)
+            dst = self._endpoint(conn["to"], refs=refs)
+            side = "COMPConnectors" if conn.get("comp") else "Connectors"
+            ins = list(getattr(dst, "input" + side))
+            outs = list(getattr(src, "output" + side))
+            index = conn.get("input")
+            if index is None:
+                index = _free_input(ins)
+            if index >= len(ins) or conn.get("output", 0) >= len(outs):
+                raise ToolError("%s has %d input(s), %s has %d output(s)" % (
+                    dst.name, len(ins), src.name, len(outs)))
+            ins[index].connect(outs[conn.get("output", 0)])
+            wired.append("%s -> %s:%d" % (src.name, dst.name, index))
+        self.step = "laying out"
+        arrange([refs[n["id"]] for n in self.nodes if "x" not in n], left, top)
+        for node in self.nodes:
+            if "x" in node:
+                move(refs[node["id"]], node["x"], node["y"])
+        return done, wired
+
     def describe(self):
-        lines = ["plan for %s (dry run, nothing changed):" % self.parent.path]
+        where = self.parent.path if self.parent is not None else "the new COMP"
+        lines = ["plan for %s (dry run, nothing changed):" % where]
         for node in self.nodes:
             name = node.get("name") or node["id"]
             bits = []
@@ -143,6 +200,21 @@ class Plan:
         return "\n".join(lines)
 
 
+def summary(done, wired):
+    """Result lines shared by build_network and insert_recipe."""
+    lines = []
+    for node, made, changes in done:
+        set_names = [c.split(":")[0] for c in changes]
+        lines.append("  %s %s%s" % (made.name, made.OPType, (" — " + ", ".join(set_names)) if set_names else ""))
+    if wired:
+        lines.append("wired: " + ", ".join(wired))
+    for _node, made, _changes in done:
+        problems = problem_lines(made)
+        if problems:
+            lines.append("%s now has %s" % (made.name, "; ".join(problems)))
+    return lines
+
+
 def build_network(env, nodes, connections=None, parent=None, replace=False, dry_run=False, navigate=True):
     parent_op = resolve_comp(env, parent)
     if not nodes:
@@ -152,72 +224,19 @@ def build_network(env, nodes, connections=None, parent=None, replace=False, dry_
     if dry_run:
         return plan.describe()
 
-    refs, done = {}, []
-    step = "start"
     with undo_block(env, "build_network"):
         try:
-            for old in plan.replaced:
-                step = "removing " + old.path
-                destroy(old)
-            left, top = free_origin(parent_op)
-            for node in nodes:
-                step = "creating " + node["id"]
-                refs[node["id"]] = parent_op.create(env.optype(node["type"]), node.get("name") or node["id"])
-            for node in nodes:
-                made = refs[node["id"]]
-                step = "setting up " + node["id"]
-                if node.get("text") is not None:
-                    made.text = substitute(node["text"], refs)
-                for par, code in (node.get("code") or {}).items():
-                    dat = getattr(made.par, par).eval()
-                    if dat is None:
-                        raise ToolError("%s.%s points to no DAT" % (made.name, par))
-                    dat.text = substitute(code, refs)
-                changes = [apply_spec(env, made, n, s, refs) for n, s in (node.get("pars") or {}).items()]
-                changes.extend(apply_flags(made, node.get("flags")))
-                if node.get("comment"):
-                    made.comment = node["comment"]
-                done.append((node, made, changes))
-            wired = []
-            for conn in plan.connections:
-                step = "wiring %s -> %s" % (conn["from"], conn["to"])
-                src = plan._endpoint(conn["from"], refs=refs)
-                dst = plan._endpoint(conn["to"], refs=refs)
-                side = "COMPConnectors" if conn.get("comp") else "Connectors"
-                ins = list(getattr(dst, "input" + side))
-                outs = list(getattr(src, "output" + side))
-                index = conn.get("input")
-                if index is None:
-                    index = _free_input(ins)
-                if index >= len(ins) or conn.get("output", 0) >= len(outs):
-                    raise ToolError("%s has %d input(s), %s has %d output(s)" % (dst.name, len(ins), src.name, len(outs)))
-                ins[index].connect(outs[conn.get("output", 0)])
-                wired.append("%s -> %s:%d" % (src.name, dst.name, index))
-            step = "laying out"
-            auto = [refs[n["id"]] for n in nodes if "x" not in n]
-            arrange(auto, left, top)
-            for node in nodes:
-                if "x" in node:
-                    move(refs[node["id"]], node["x"], node["y"])
+            done, wired = plan.execute({})
         except Exception as exc:
             raise ToolError("build_network stopped while %s: %s\nwhat was done so far is one undo step: "
-                            "undo_last reverts it" % (step, exc))
+                            "undo_last reverts it" % (plan.step, exc))
 
     lines = ["built %d operator(s) in %s, one undo step:" % (len(done), parent_op.path)]
-    for node, made, changes in done:
-        set_names = [c.split(":")[0] for c in changes]
-        lines.append("  %s %s%s" % (made.name, made.OPType, (" — " + ", ".join(set_names)) if set_names else ""))
+    lines.extend(summary(done, []))
     if plan.replaced:
         lines.append("replaced: " + ", ".join(o.name for o in plan.replaced))
     if wired:
         lines.append("wired: " + ", ".join(wired))
-    for _node, made, _changes in done:
-        try:
-            errors = made.errors()
-        except Exception:
-            errors = ""
-        if errors:
-            lines.append("errors now: %s: %s" % (made.name, one_line(errors)))
     if navigate:
         line = show(env, [made for _n, made, _c in done])
         if line:

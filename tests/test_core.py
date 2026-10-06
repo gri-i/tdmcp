@@ -98,8 +98,8 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(names, [
             "get_context", "list_ops", "get_op", "describe_op_type", "find_ops", "search", "get_errors",
             "perf_top", "read_dat", "read_chop", "read_textport", "clear_textport", "screenshot_top",
-            "create_op", "set_pars", "connect", "disconnect", "delete_ops", "set_dat_text", "navigate_to",
-            "reinit_extension", "undo_last", "build_network", "layout", "exec_python"])
+            "get_hints", "create_op", "set_pars", "connect", "disconnect", "delete_ops", "set_dat_text", "navigate_to",
+            "reinit_extension", "undo_last", "build_network", "layout", "insert_recipe", "exec_python"])
         read_only = {t["name"]: t["annotations"]["readOnlyHint"]
                      for t in self.proto.handle(rpc("tools/list"), self.env)["result"]["tools"]}
         self.assertFalse(read_only["exec_python"])

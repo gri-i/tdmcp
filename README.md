@@ -2,7 +2,7 @@
 
 MCP server that runs inside TouchDesigner, so Claude Code can see and edit a live project.
 
-Status: 0.3.0, stage 3 of the roadmap: read and write tools.
+Status: 0.4.0, stage 4 of the roadmap: generative layer (hints, recipes, Claude Code skill).
 
 ## Tools
 
@@ -19,6 +19,7 @@ Status: 0.3.0, stage 3 of the roadmap: read and write tools.
 | `read_dat`, `read_chop` | DAT text or table with line numbers; CHOP channels, downsampled |
 | `read_textport`, `clear_textport` | tdmcp's copy of the console (print output and script errors) |
 | `screenshot_top` | a TOP as PNG, 512 px on the long side by default |
+| `get_hints` | checked notes per topic: basics, feedback, noise, glsl, pops, instancing, audio |
 | `create_op` | one operator in free space right of the network, optionally wired in (or into an existing wire) |
 | `set_pars` | values, expressions, binds, pulses, defaults, parameter groups, flags, comment; checked before anything changes |
 | `connect`, `disconnect` | wiring, including COMP connectors |
@@ -29,6 +30,7 @@ Status: 0.3.0, stage 3 of the roadmap: read and write tools.
 | `undo_last` | undo or redo the last TD steps, whoever made them |
 | `build_network` | several operators in one call: create, set up (`$id` references, shader/script code), wire, lay out; `dry_run` returns the plan |
 | `layout` | tidy operators into chains wired left to right |
+| `insert_recipe` | a checked generative network in its own COMP: feedback, noise_displace, glsl_time, pops, instancing, audio (source: device, file, stream, ndi, movie, oscillator) |
 | `exec_python` | Python inside TD as one undo step; `op()` resolves against *here |
 
 Every tool that changes the project is one undo step (`tdmcp: <tool>` in Edit → Undo), and the user's network editor follows the change.
@@ -55,6 +57,16 @@ Every tool that changes the project is one undo step (`tdmcp: <tool>` in Edit �
    ```
 
 4. Start a **new** Claude Code chat after TouchDesigner is running and ask: «Посмотри, что у меня в таче».
+
+## Generative layer
+
+- `agent/hints/*.md` — notes served by `get_hints`, written and checked on TD 2025.33230.
+- `src/tdmcp_core/recipes/` — recipes as code (build_network steps with options); `insert_recipe` builds them into a COMP with an `out1` Out TOP. Default resolution 1920x1080; on Non-Commercial TD it is scaled to fit 1280 px.
+- `skills/td-generative/SKILL.md` — skill for Claude Code: the order of work (context → hints → recipe or build → adjust → errors and screenshot). Install by linking it into `~/.claude/skills`:
+
+  ```sh
+  ln -s "$PWD/skills/td-generative" ~/.claude/skills/td-generative
+  ```
 
 ## Component parameters (page Tdmcp)
 
@@ -96,6 +108,8 @@ bootstrap.py              creates the component in TD
 td/callbacks.py           Web Server DAT callbacks (bridge + hot reload)
 src/tdmcp_core/           protocol, registry, HTTP layer, tools
 agent/instructions.md     instructions sent to the agent on initialize
+agent/hints/              notes for get_hints
+skills/td-generative/     Claude Code skill
 tests/                    unittest with a fake TD
 scripts/smoke.sh          curl checks of a live server
 scripts/mcp.py            call a tool of a live server from the shell

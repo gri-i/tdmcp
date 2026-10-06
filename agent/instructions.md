@@ -16,8 +16,10 @@ Reading:
 - get_errors, perf_top — what is broken and what is slow.
 - read_dat, read_chop, read_textport, clear_textport — data inside operators and TD's console.
 - screenshot_top — look at a TOP.
+- get_hints — checked notes for generative work (basics, feedback, noise, glsl, pops, instancing, audio): real parameter names and good values. Read the topic before building in it.
 
 Changing (each call is one undo step; the user's network editor follows the change on its own):
+- insert_recipe — a working generative network to start from (feedback, noise_displace, glsl_time, pops, instancing, audio with any TD audio source); without arguments it lists recipes and options.
 - build_network — three or more operators: creates, sets up, wires and lays them out in one call. $id in values, expressions and code becomes the node's path. Shader and script code goes in the same call (text for DATs, code: {"pixeldat": ...} for a GLSL TOP).
 - create_op — a single operator, optionally wired in.
 - set_pars — parameters, expressions, binds, pulses, flags; several operators at once.
