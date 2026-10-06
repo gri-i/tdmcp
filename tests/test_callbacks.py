@@ -106,6 +106,30 @@ class CallbacksTests(unittest.TestCase):
         self.assertIsNot(self.ns["_state"]["server"], first)
         self.assertIn("reloaded marker", json.loads(resp["data"])["result"]["instructions"])
 
+    def test_status_parameters_and_buttons(self):
+        comp = self.ns["parent"]()
+        comp.par.Requests = FakePar(0)
+        comp.par.Lasterror = ""
+        comp.par.Claudecode = ""
+        self.request({"jsonrpc": "2.0", "id": 1, "method": "ping"})
+        self.assertEqual(comp.par.Requests.eval(), 0)  # ping is not a logged tool call
+        self.request({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "get_context"}})
+        self.assertEqual(comp.par.Requests, 1)
+        import tdmcp_core.claude_link as link
+        saved = link.connect, link.describe
+        try:
+            link.connect = lambda port: "connected: test %d" % port
+            link.describe = lambda port: "Claude Code: connected (test)"
+            self.ns["ui"].status = ""
+            self.ns["handle_pulse"]("Connect")
+            self.assertEqual(self.ns["ui"].status, "tdmcp: connected: test 40500")
+            self.assertEqual(comp.par.Claudecode, "Claude Code: connected (test)")
+            link.connect = lambda port: 1 / 0
+            self.ns["handle_pulse"]("Connect")
+            self.assertIn("connect failed: division by zero", comp.par.Lasterror)
+        finally:
+            link.connect, link.describe = saved
+
     def test_crash_returns_500_and_resets(self):
         self.ns["parent"]().par.Repo = FakePar("/nonexistent/repo")
         self.ns["_state"]["server"] = None

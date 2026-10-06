@@ -2,7 +2,7 @@
 
 MCP server that runs inside TouchDesigner, so Claude Code can see and edit a live project.
 
-Status: 0.4.0, stage 4 of the roadmap: generative layer (hints, recipes, Claude Code skill).
+Status: 0.5.0, stage 5 of the roadmap: Connect button and status in the component.
 
 ## Tools
 
@@ -50,7 +50,7 @@ Every tool that changes the project is one undo step (`tdmcp: <tool>` in Edit â†
    ```
 
    This creates `/project1/tdmcp` with a Web Server DAT on `127.0.0.1:40500`. Save the project.
-3. Connect Claude Code once:
+3. Connect Claude Code once: press **Connect Claude Code** on the component's Tdmcp page. It runs `claude mcp add --transport http --scope user tdmcp http://localhost:40500/mcp` (the CLI is found even though TD starts with a minimal PATH); without the CLI it adds only the `tdmcp` entry to `~/.claude.json`, keeping a `.tdmcp-backup` copy. The same by hand:
 
    ```sh
    claude mcp add --transport http --scope user tdmcp http://localhost:40500/mcp
@@ -77,6 +77,12 @@ Every tool that changes the project is one undo step (`tdmcp: <tool>` in Edit â†
 | Local only | on | refuses connections from other machines |
 | Allow Python execution | on | switches `exec_python` on and off |
 | Repo folder | set by bootstrap | where the code is loaded from |
+| Connect / Disconnect Claude Code | pulse | registers or removes tdmcp in Claude Code (user scope); the result also shows in TD's status bar |
+| Claude Code | read-only | whether Claude Code knows this server and at which address |
+| Last error | read-only | last failed request or button |
+| Requests | read-only | tool calls served since the component was created |
+
+The server starts with the project whenever **Server active** is on (it is saved with the .toe).
 
 ## How it works
 
@@ -106,6 +112,7 @@ Test fixtures live in `/project1/fixtures` of `dev.toe`: a small noise â†’ level
 ```
 bootstrap.py              creates the component in TD
 td/callbacks.py           Web Server DAT callbacks (bridge + hot reload)
+td/parexec.py             Parameter Execute DAT: Connect / Disconnect buttons
 src/tdmcp_core/           protocol, registry, HTTP layer, tools
 agent/instructions.md     instructions sent to the agent on initialize
 agent/hints/              notes for get_hints

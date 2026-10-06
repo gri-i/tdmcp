@@ -15,7 +15,7 @@ DEFAULT_PORT = 40500
 def _tdmcp_bootstrap(repo):
     repo = os.path.abspath(os.path.expanduser(repo))
     callbacks_file = os.path.join(repo, "td", "callbacks.py")
-    if not os.path.isfile(callbacks_file):
+    if not os.path.isfile(callbacks_file) or not os.path.isfile(os.path.join(repo, "td", "parexec.py")):
         raise FileNotFoundError("tdmcp: not a tdmcp repo: %s" % repo)
 
     host = op("/project1") or op("/")
@@ -48,6 +48,13 @@ def _tdmcp_bootstrap(repo):
     py.val = True
     repo_par = page.appendFolder("Repo", label="Repo folder")[0]
     repo_par.val = repo
+    page.appendPulse("Connect", label="Connect Claude Code")
+    page.appendPulse("Disconnect", label="Disconnect Claude Code")
+    for name, label in (("Claudecode", "Claude Code"), ("Lasterror", "Last error")):
+        status = page.appendStr(name, label=label)[0]
+        status.readOnly = True
+    requests = page.appendInt("Requests", label="Requests")[0]
+    requests.readOnly = True
 
     callbacks = comp.create(textDAT, "callbacks")
     callbacks.nodeX, callbacks.nodeY = 0, 0
@@ -56,6 +63,17 @@ def _tdmcp_bootstrap(repo):
         callbacks.par.syncfile = True
     else:
         callbacks.text = open(callbacks_file, encoding="utf-8").read()
+
+    parexec = comp.create(parameterexecuteDAT, "parexec")
+    parexec.nodeX, parexec.nodeY = 0, -300
+    parexec.par.file = os.path.join(repo, "td", "parexec.py")
+    if hasattr(parexec.par, "syncfile"):
+        parexec.par.syncfile = True
+    parexec.par.op = comp.path
+    parexec.par.pars = "Connect Disconnect Port"
+    for flag in ("valuechange", "onpulse"):
+        if hasattr(parexec.par, flag):
+            setattr(parexec.par, flag, True)
 
     log = comp.create(tableDAT, "log")
     log.nodeX, log.nodeY = 0, -150

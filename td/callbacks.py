@@ -92,11 +92,52 @@ def _server():
 
 def _log(kind, name, ms, status):
     table = op("log")
-    if table is None:
+    if table is not None:
+        table.appendRow([time.strftime("%H:%M:%S"), kind, name, "%.1f" % ms, status])
+        while table.numRows > LOG_ROWS + 1:
+            table.deleteRow(1)
+    comp = parent()
+    if hasattr(comp.par, "Requests"):
+        comp.par.Requests = comp.par.Requests.eval() + 1
+    if status != "ok" and hasattr(comp.par, "Lasterror"):
+        comp.par.Lasterror = "%s %s %s: %s" % (time.strftime("%H:%M:%S"), kind, name, status)
+
+
+def refresh_status():
+    """Show in the component whether Claude Code knows this server."""
+    comp = parent()
+    if not hasattr(comp.par, "Claudecode"):
         return
-    table.appendRow([time.strftime("%H:%M:%S"), kind, name, "%.1f" % ms, status])
-    while table.numRows > LOG_ROWS + 1:
-        table.deleteRow(1)
+    try:
+        _server()
+        import tdmcp_core.claude_link as link
+        comp.par.Claudecode = link.describe(int(comp.par.Port.eval()))
+    except Exception as exc:
+        comp.par.Claudecode = "status unknown: %s" % exc
+
+
+def handle_pulse(name):
+    """Connect / Disconnect buttons of the component."""
+    comp = parent()
+    try:
+        _server()
+        import tdmcp_core.claude_link as link
+        if name == "Connect":
+            message = link.connect(int(comp.par.Port.eval()))
+        elif name == "Disconnect":
+            message = link.disconnect()
+        else:
+            return
+    except Exception as exc:
+        message = "%s failed: %s" % (name.lower(), exc)
+        if hasattr(comp.par, "Lasterror"):
+            comp.par.Lasterror = "%s %s" % (time.strftime("%H:%M:%S"), message)
+    print("tdmcp: " + message)
+    try:
+        ui.status = "tdmcp: " + message
+    except Exception:
+        pass
+    refresh_status()
 
 
 def _env():
@@ -121,9 +162,12 @@ def onHTTPRequest(webServerDAT, request, response):
     try:
         server = _server()
         return server.handle_http(request, response, _env())
-    except Exception:
+    except Exception as exc:
         tb = traceback.format_exc()
         print("tdmcp error:\n" + tb)
+        comp = parent()
+        if hasattr(comp.par, "Lasterror"):
+            comp.par.Lasterror = "%s server error: %s" % (time.strftime("%H:%M:%S"), exc)
         _state["server"] = None  # reload on the next request
         response["statusCode"] = 500
         response["statusReason"] = "Internal Server Error"
@@ -134,6 +178,7 @@ def onHTTPRequest(webServerDAT, request, response):
 
 def onServerStart(webServerDAT):
     print("tdmcp: listening on http://127.0.0.1:%s/mcp" % webServerDAT.par.port.eval())
+    refresh_status()
 
 
 def onServerStop(webServerDAT):
