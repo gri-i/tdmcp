@@ -77,7 +77,8 @@ class Server:
             if method != "GET":
                 return self._reply(response, 405, "Method Not Allowed", {"error": "use GET"})
             status = self.status(env)
-            if "echo" in str(request.get("uri", "")):
+            pars = request.get("pars") or {}
+            if "echo" in str(request.get("uri", "")) or (isinstance(pars, dict) and "echo" in pars):
                 status["request_keys"] = sorted(k for k in request if isinstance(k, str))
             return self._reply(response, 200, "OK", status)
 

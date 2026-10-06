@@ -64,6 +64,8 @@ def _tdmcp_bootstrap(repo):
 
     server = comp.create(webserverDAT, "webserver")
     server.nodeX, server.nodeY = 200, 0
+    for docked in list(getattr(server, "docked", [])):
+        docked.destroy()  # TD adds its own callbacks DAT; ours is the synced one
     server.par.callbacks = callbacks.name
     server.par.port.expr = "parent().par.Port"
     if hasattr(server.par, "localaddress"):

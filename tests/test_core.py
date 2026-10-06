@@ -130,6 +130,12 @@ class HttpTests(unittest.TestCase):
         resp = self.server.handle_http({"method": "GET", "uri": "/mcp", "clientAddress": "127.0.0.1:1"}, {}, self.env)
         self.assertEqual(resp["statusCode"], 405)
 
+    def test_status_echo_from_pars(self):
+        # TD passes the query string in 'pars', not in 'uri'.
+        request = {"method": "GET", "uri": "/", "pars": {"echo": ""}, "clientAddress": "127.0.0.1:1"}
+        status = json.loads(self.server.handle_http(request, {}, self.env)["data"])
+        self.assertIn("pars", status["request_keys"])
+
     def test_initialize_sets_session_and_logs(self):
         resp = post(self.server, self.env, rpc("initialize", {"protocolVersion": "2025-06-18"}))
         self.assertEqual(resp["statusCode"], 200)
