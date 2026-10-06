@@ -151,6 +151,13 @@ class HttpTests(unittest.TestCase):
         self.assertIn("Mcp-Session-Id", resp)
         self.assertEqual(self.env.logged[-1][0], "initialize")
 
+    def test_session_from_before_a_restart_still_works(self):
+        # After TD restarts, Claude Code keeps sending the old session id; the server must not refuse it.
+        fresh = Server()
+        resp = post(fresh, self.env, rpc("tools/list"), **{"Mcp-Session-Id": "id-from-before-restart"})
+        self.assertEqual(resp["statusCode"], 200)
+        self.assertIn("tools", json.loads(resp["data"])["result"])
+
     def test_notification_is_accepted(self):
         resp = post(self.server, self.env, rpc("notifications/initialized", msg_id=None))
         self.assertEqual(resp["statusCode"], 202)

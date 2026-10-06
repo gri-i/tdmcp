@@ -96,6 +96,12 @@ class Server:
             return self._reply(response, 405, "Method Not Allowed", {"error": "streaming is not supported; use POST"})
 
         try:
+            from .tools.common import undo_floor
+            undo_floor(env, record=True)  # before any tool can add steps: protects the step that made tdmcp
+        except Exception:
+            pass
+
+        try:
             message = json.loads(body_text(request))
         except ValueError as exc:
             return self._reply(response, 400, "Bad Request", error_response(None, PARSE_ERROR, "invalid JSON: %s" % exc))

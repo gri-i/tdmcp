@@ -128,7 +128,11 @@ class DiagnoseTests(Base):
         self.assertIn("last frame 33.3 ms (30 fps)", lines[0])
         self.assertIn("timeline playing", lines[0])
         self.assertIn("/project1/blur1", lines[3])
-        self.assertIn("not cooking now", self.text("perf_top", n=20))
+        full = self.text("perf_top", n=20)
+        idle_at = full.index("not cooking now")
+        self.assertGreater(idle_at, full.index("per-frame load"))
+        self.assertIn("/project1/null1", full[idle_at:])  # idle ops listed apart, after the active ones
+        self.assertNotIn("/project1/null1", full[:idle_at])
 
 
 class DataTests(Base):

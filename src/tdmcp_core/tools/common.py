@@ -256,6 +256,32 @@ def undo_block(env, name):
         undo.endBlock()
 
 
+_FLOOR = "_tdmcp_undo_floor"
+
+
+def undo_floor(env, record=False):
+    """How many undo steps at the bottom of TD's stack are older than this tdmcp component's server.
+
+    One of them may be the step that created the component (dropping the .tox, running bootstrap), and
+    undoing that from inside a request destroys the server while it answers and can crash TD. The count
+    is kept on sys per component (it survives code reloads, not a TD restart). record=True (every
+    request) starts it the first time; it shrinks when the user undoes into those steps by hand."""
+    import sys
+    undo = getattr(env.ui, "undo", None)
+    root = env.root
+    if undo is None or root is None:
+        return 0
+    size = len(list(getattr(undo, "undoStack", None) or []))
+    key = (root.path, getattr(root, "id", None))
+    floors = sys.__dict__.setdefault(_FLOOR, {})
+    if key not in floors:
+        if not record:
+            return 0
+        floors[key] = size
+    floors[key] = min(floors[key], size)
+    return floors[key]
+
+
 def resolve_comp(env, path):
     """A COMP to work in: path, or *here."""
     target = resolve(env, path)

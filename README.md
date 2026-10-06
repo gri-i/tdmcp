@@ -68,6 +68,8 @@ The release carries its code inside (`code` COMP) and unpacks it once into `~/.t
 | "Resolution limited to max 1280x1280" | Non-Commercial licence; recipes already scale down, keep your own builds at 1280 or less |
 | Launcher does not open | check **Launcher hotkey** (empty = alt+space on macOS, ctrl+shift+space on Windows); another app may own the combination |
 | A shader edit broke something | `set_dat_text` with `restore` — TD's undo does not cover DAT text |
+| Tools stopped working after TouchDesigner restarted | Claude Code does not retry a server that went away: in Claude Code run `/mcp`, pick **tdmcp**, **Reconnect** (or start a new chat) |
+| `undo_last` says "stopped before …" | that step is older than tdmcp's server and may be the one that added tdmcp; undoing it from a tool call could remove the server mid-call and crash TD, so undo it in TD by hand |
 | **Last error** shows a server error | the Textport has the traceback; `read_textport` shows it to the agent |
 
 ## Development install
@@ -151,6 +153,7 @@ cd tests && python3.11 -m unittest        # or TouchDesigner's own python3.11
 scripts/smoke.sh 40500                     # against a running TD
 scripts/mcp.py get_op '{"path": "/project1/fixtures/noise1"}'   # call any tool from the shell
 echo 'op("noise1").par.amp' | scripts/mcp.py exec_python -
+scripts/fps_check.py 20                    # FPS with no calls vs. while calls keep coming
 ```
 
 Test fixtures live in `/project1/fixtures` of `dev.toe`: a small noise → level → null chain with a broken expression, an LFO, a failing script and a table.

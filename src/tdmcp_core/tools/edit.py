@@ -6,7 +6,7 @@ import sys
 from ..registry import ToolError
 from .common import (
     clip, current_pane, describe_inputs, destroy, family, problem_lines, resolve, resolve_comp, resolve_many,
-    show, undo_block,
+    show, undo_block, undo_floor,
 )
 from .inspect import type_info
 from .layout import free_origin, move
@@ -316,8 +316,16 @@ def undo_last(env, steps=1, redo=False):
         names = list(getattr(undo, stack_name) or [])
         return str(names[0]) if names else None
 
-    done = []
+    def depth():
+        return len(list(getattr(undo, "undoStack", None) or []))
+
+    floor = 0 if redo else undo_floor(env)
+    done, blocked = [], None
     for _ in range(steps):
+        if not redo and depth() - floor <= 0 and top("undoStack") is not None:
+            names = [str(n) for n in undo.undoStack]
+            blocked = next((n for n in names if n not in COSMETIC_STEPS), names[0])
+            break
         if redo:
             name = top("redoStack")
             if name is None:
@@ -328,16 +336,23 @@ def undo_last(env, steps=1, redo=False):
                 undo.redo()
         else:
             name = top("undoStack")
-            while name in COSMETIC_STEPS and len(list(undo.undoStack)) > 1:
+            while name in COSMETIC_STEPS and depth() > 1 and depth() - floor > 1:
                 undo.undo()  # fold node moves into the step before them
                 name = top("undoStack")
             if name is None:
                 break
             undo.undo()
             done.append(name)
-    if not done:
+    lines = []
+    if done:
+        lines.append("%s: %s" % ("redone" if redo else "undone", "; ".join(done)))
+    if blocked is not None:
+        lines.append("stopped before '%s': that step is older than tdmcp's server in this session and may be the "
+                     "one that added tdmcp itself; undoing it from here could remove the server mid-call and crash "
+                     "TouchDesigner. Ask the user to undo it in TD by hand (Cmd/Ctrl+Z) if they want it." % blocked)
+    if not lines:
         return "nothing to %s" % ("redo" if redo else "undo")
-    return "%s: %s" % ("redone" if redo else "undone", "; ".join(done))
+    return "\n".join(lines)
 
 
 # -- registration ----------------------------------------------------------------------

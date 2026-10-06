@@ -1,5 +1,6 @@
 """Stage 3: tools that change the project."""
 
+import sys
 import unittest
 
 from fake_td import make_world
@@ -12,6 +13,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.env = make_world()
         self.server = Server()
+        sys.__dict__.pop("_tdmcp_undo_floor", None)  # kept per TD process; each test is a fresh "process"
         inspect_tools._type_cache.clear()
         inspect_tools._info_cache.clear()
         self.p1 = self.env.op("/project1")
@@ -261,6 +263,21 @@ class LayoutUndoNavigateTests(Base):
         self.assertEqual(self.env.ui.undo.undoStack[:2], ["Move Node", "tdmcp: set_pars"])
         self.assertEqual(self.text("undo_last", steps=3), "undone: tdmcp: set_pars; Create noise1")
         self.assertEqual(self.text("undo_last"), "nothing to undo")
+
+    def test_undo_stops_before_steps_older_than_the_server(self):
+        import sys
+        from tdmcp_core.tools.common import undo_floor
+        sys.__dict__.pop("_tdmcp_undo_floor", None)
+        try:
+            undo_floor(self.env, record=True)  # what the first request does: 2 steps exist already
+            self.text("set_pars", path="noise1", pars={"amp": 2})
+            text = self.text("undo_last", steps=5)
+            self.assertTrue(text.startswith("undone: tdmcp: set_pars\nstopped before 'Create noise1'"), text)
+            self.assertEqual(self.env.ui.undo.undoStack, ["Move Node", "Create noise1"])
+            self.env.ui.undo.undo()  # the user undoes one of them by hand: the floor follows
+            self.assertEqual(undo_floor(self.env), 1)
+        finally:
+            sys.__dict__.pop("_tdmcp_undo_floor", None)
 
     def test_navigate_and_extensions(self):
         self.assertIn("showing /project1/base1", self.text("navigate_to", path="base1/lfo1"))

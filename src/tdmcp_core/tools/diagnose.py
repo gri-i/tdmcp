@@ -111,15 +111,21 @@ def perf_top(env, path=None, n=15):
     if timeline is not None and hasattr(timeline, "play"):
         header.append("timeline %s" % ("playing" if timeline.play else "PAUSED (nothing cooks per frame)"))
 
-    lines = [", ".join(header), "%d operators under %s, slowest first:" % (len(rows), target.path),
+    active = [r for r in rows if not r[4]]
+    idle = [r for r in rows if r[4]]
+    lines = [", ".join(header),
+             "%d operators under %s cook every frame, slowest first:" % (len(active), target.path),
              "cpu ms   gpu ms   path   type"]
-    for total, cpu, gpu, operator, stale in rows[:n]:
-        lines.append("%7.3f  %7.3f   %s   %s%s" % (cpu, gpu, operator.path, operator.OPType,
-                                                   "   (not cooking now)" if stale else ""))
-    if rows:
-        cpu_sum = sum(r[1] for r in rows)
-        gpu_sum = sum(r[2] for r in rows)
-        lines.append("total of all listed operators: cpu %.2f ms, gpu %.2f ms per cook" % (cpu_sum, gpu_sum))
+    for total, cpu, gpu, operator, stale in active[:n]:
+        lines.append("%7.3f  %7.3f   %s   %s" % (cpu, gpu, operator.path, operator.OPType))
+    if active:
+        lines.append("per-frame load of these: cpu %.2f ms, gpu %.2f ms" % (
+            sum(r[1] for r in active), sum(r[2] for r in active)))
+    if idle:
+        lines.append("not cooking now (%d): their time is their last single cook, often the first one after "
+                     "creation or a change; it is not a per-frame cost:" % len(idle))
+        for total, cpu, gpu, operator, stale in idle[:max(3, n // 3)]:
+            lines.append("%7.3f  %7.3f   %s   %s" % (cpu, gpu, operator.path, operator.OPType))
     return clip("\n".join(lines))
 
 
@@ -139,7 +145,8 @@ def register(reg):
         "perf_top",
         "Slowest operators by last cook time (CPU and GPU, ms), with the target FPS, the last frame time, the "
         "average FPS since the previous perf_top call and the timeline play state. Without path it profiles "
-        "*here; '/' = whole project. Ops marked 'not cooking now' are idle.",
+        "*here; '/' = whole project. Operators that did not cook in the last frames are listed apart: their time is "
+        "a one-off cook (often the first after creation), not per-frame load.",
         properties={
             "path": {"type": "string", "description": "COMP to profile. Default: *here."},
             "n": {"type": "integer", "minimum": 1, "maximum": 100, "default": 15},

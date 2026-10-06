@@ -27,7 +27,7 @@ Changing (each call is one undo step; the user's network editor follows the chan
 - set_dat_text — edit code: whole text, or find/replace of an exact fragment. For a GLSL DAT it returns the compile errors at once. TD's undo does not cover DAT text: set_dat_text restore=true brings back the previous text.
 - navigate_to — show the user an operator.
 - reinit_extension — after editing a COMP's extension code.
-- undo_last — undoes the last step in TD, whoever made it; read the step names it returns.
+- undo_last — undoes the last step in TD, whoever made it; read the step names it returns. It stops before steps older than tdmcp's server (one of them may have added tdmcp itself): then ask the user to undo by hand.
 - exec_python — anything the tools above do not cover; keep each call small. op('name') resolves against *here; here, this and selected are predefined.
 
 Rules:

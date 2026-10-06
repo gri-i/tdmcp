@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased (1.1)
+
+- undo_last stops before steps older than tdmcp's server in this session: one of them may be the step that added tdmcp, and undoing it from inside a call removed the server mid-request (a likely cause of a TD crash on 2025.32820).
+- perf_top lists operators that did not cook recently apart from the per-frame ones; their time is a one-off cook, and they no longer count in the per-frame total.
+- scripts/fps_check.py: FPS with no calls vs. while calls keep coming. Scenario 10 now uses it.
+- scripts/mcp.py is in the repository.
+- README: reconnecting Claude Code after a TD restart.
+- docs/scenarios.md: results of the 6 October run.
+
 ## 1.0.0 — 2026-10-06
 
 First release.
