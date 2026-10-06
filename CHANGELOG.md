@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (1.1)
+## 1.0.1 — 2026-10-06
 
 - Frog button in TD's top bar, right before "Pane Layout": click opens the launcher; green — server on and Claude Code connected, red — not connected or the last request failed, grey — server off; tooltip with version, port and connection.
 - undo_last stops before steps older than tdmcp's server in this session: one of them may be the step that added tdmcp, and undoing it from inside a call removed the server mid-request (a likely cause of a TD crash on 2025.32820).

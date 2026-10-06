@@ -2,7 +2,7 @@
 
 MCP server that runs inside TouchDesigner, so Claude Code can see and edit a live project.
 
-Version 1.0.0. macOS (Intel and Apple Silicon) and Windows; TouchDesigner 2025.32050 or newer, checked on 2025.32820 and 2025.33230.
+Version 1.0.1. macOS (Intel and Apple Silicon) and Windows; TouchDesigner 2025.32050 or newer, checked on 2025.32820 and 2025.33230.
 
 ## Tools
 
@@ -42,7 +42,7 @@ Every tool that changes the project is one undo step (`tdmcp: <tool>` in Edit �
 
 ## Install (release)
 
-1. Download `tdmcp-1.0.0.tox` from the GitHub release and drag it into your project (any network; `/project1` is usual).
+1. Download the `.tox` from the latest GitHub release and drag it into your project (any network; `/project1` is usual).
 2. On the component's **Tdmcp** page press **Connect Claude Code**. It runs `claude mcp add --transport http --scope user tdmcp http://localhost:40500/mcp` and installs the `td-generative` skill into `~/.claude/skills`. Without the CLI it adds only the `tdmcp` entry to `~/.claude.json`, keeping a `.tdmcp-backup` copy.
 3. Save the project. The server starts with it whenever **Server active** is on.
 4. Start a **new** Claude Code chat and ask, for example: «Посмотри, что у меня в таче».
