@@ -83,7 +83,9 @@ def install(comp, folder=None):
     image.par.file.expr = (
         "%r + '/frog_' + ('off' if not (op(%r) and op(%r).par.Active) else op('state').text.strip() or 'error') "
         "+ '.png'" % (folder.replace(os.sep, "/"), comp.path, comp.path))
-    button.par.top = image.path  # a bare name would resolve next to the button, not inside it
+    # an expression: a constant path is rewritten to a bare name when the project is saved, and a bare
+    # name resolves next to the button, not inside it
+    button.par.top.expr = "me.op('icon')"
     button.par.topfill = "best"
     button.par.topsmoothness = "mipmap"
     button.par.display.expr = "op(%r) is not None" % comp.path  # tdmcp deleted: the button goes quiet
