@@ -8,6 +8,7 @@
 - scripts/fps_check.py: FPS with no calls vs. while calls keep coming. Scenario 10 now uses it.
 - scripts/mcp.py is in the repository.
 - README: reconnecting Claude Code after a TD restart.
+- A wrong launcher hotkey is reported once, not on every key press.
 - docs/scenarios.md: results of the 6 October run.
 
 ## 1.0.0 — 2026-10-06

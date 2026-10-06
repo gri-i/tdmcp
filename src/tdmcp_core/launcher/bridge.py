@@ -54,8 +54,12 @@ def handle_key(env, info, state, source="keys"):
     try:
         spec = hotkey.parse(hotkey.effective(comp.par.Hotkey.eval()))
     except ValueError as exc:
-        _status(env, "launcher hotkey: %s" % exc)
+        message = "launcher hotkey: %s" % exc
+        if state.get("hotkey_warning") != message:  # once per wrong value, not on every key press
+            state["hotkey_warning"] = message
+            _status(env, message)
         return
+    state.pop("hotkey_warning", None)
     if hotkey.matches(spec, info.key, mods):
         open_launcher(env, state, win)
     elif hotkey.matches(COPY_PATHS, info.key, mods) or hotkey.matches(COPY_PATHS_WIN, info.key, mods):

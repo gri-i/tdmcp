@@ -278,3 +278,28 @@ class ToolbarTests(unittest.TestCase):
             self.assertEqual(os.path.getmtime(os.path.join(folder, "frog_ok.png")), stamp)
         finally:
             shutil.rmtree(folder)
+
+
+class HotkeyWarningTests(unittest.TestCase):
+    def test_wrong_hotkey_warns_once(self):
+        import contextlib
+        import io
+        from types import SimpleNamespace as NS
+        from tdmcp_core.launcher import bridge, ui
+
+        hotkey_par = NS(eval=lambda: "n")
+        env = NS(root=NS(par=NS(Hotkey=hotkey_par)), ui=NS(status=""), config={})
+        info = NS(key="a", character="a", ctrl=False, cmd=False, alt=False, shift=False)
+        saved = ui.ensure, ui.keys_file
+        ui.ensure, ui.keys_file = (lambda *a: NS(isOpen=False)), (lambda env: "")
+        try:
+            state, out = {}, io.StringIO()
+            with contextlib.redirect_stdout(out):
+                for _ in range(5):
+                    bridge.handle_key(env, info, state)
+            self.assertEqual(out.getvalue().count("launcher hotkey"), 1)
+            hotkey_par.eval = lambda: "alt+space"  # fixed: the next wrong value warns again
+            bridge.handle_key(env, info, state)
+            self.assertNotIn("hotkey_warning", state)
+        finally:
+            ui.ensure, ui.keys_file = saved

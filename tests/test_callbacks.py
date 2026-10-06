@@ -66,6 +66,13 @@ class CallbacksTests(unittest.TestCase):
             exec(compile(fh.read(), "callbacks", "exec"), self.ns)
 
     def tearDown(self):
+        # the bridge imported tdmcp_core from the copy: forget it, so later tests import the real one
+        src = os.path.join(self.tmp, "src")
+        while src in sys.path:
+            sys.path.remove(src)
+        for name, module in list(sys.modules.items()):
+            if (getattr(module, "__file__", None) or "").startswith(self.tmp):
+                del sys.modules[name]
         shutil.rmtree(self.tmp, ignore_errors=True)
         sys.__dict__.pop("_tdmcp_bridge", None)
 
