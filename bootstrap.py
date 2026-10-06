@@ -1,0 +1,79 @@
+"""Create the tdmcp component in the open TouchDesigner project.
+
+Run once in the Textport (Dialogs > Textport and DATs), as one line:
+
+    TDMCP_REPO = '/path/to/tdmcp'; exec(open(TDMCP_REPO + '/bootstrap.py').read())
+
+Running it again rebuilds the component from scratch.
+"""
+
+import os
+
+DEFAULT_PORT = 40500
+
+
+def _tdmcp_bootstrap(repo):
+    repo = os.path.abspath(os.path.expanduser(repo))
+    callbacks_file = os.path.join(repo, "td", "callbacks.py")
+    if not os.path.isfile(callbacks_file):
+        raise FileNotFoundError("tdmcp: not a tdmcp repo: %s" % repo)
+
+    host = op("/project1") or op("/")
+    old = host.op("tdmcp")
+    port = DEFAULT_PORT
+    if old is not None:
+        if hasattr(old.par, "Port"):
+            port = int(old.par.Port.eval())
+        old.destroy()
+
+    comp = host.create(baseCOMP, "tdmcp")
+    comp.nodeX, comp.nodeY = -800, 300
+    comp.color = (0.12, 0.32, 0.5)
+    comp.comment = "tdmcp: MCP server for Claude Code"
+
+    page = comp.appendCustomPage("Tdmcp")
+    active = page.appendToggle("Active", label="Server active")[0]
+    active.default = True
+    active.val = True
+    port_par = page.appendInt("Port", label="Port")[0]
+    port_par.min, port_par.max = 1024, 65535
+    port_par.clampMin = port_par.clampMax = True
+    port_par.default = DEFAULT_PORT
+    port_par.val = port
+    local = page.appendToggle("Localonly", label="Local only")[0]
+    local.default = True
+    local.val = True
+    py = page.appendToggle("Execpython", label="Allow Python execution")[0]
+    py.default = True
+    py.val = True
+    repo_par = page.appendFolder("Repo", label="Repo folder")[0]
+    repo_par.val = repo
+
+    callbacks = comp.create(textDAT, "callbacks")
+    callbacks.nodeX, callbacks.nodeY = 0, 0
+    callbacks.par.file = callbacks_file
+    if hasattr(callbacks.par, "syncfile"):
+        callbacks.par.syncfile = True
+    else:
+        callbacks.text = open(callbacks_file, encoding="utf-8").read()
+
+    log = comp.create(tableDAT, "log")
+    log.nodeX, log.nodeY = 0, -150
+    log.clear()
+    log.appendRow(["time", "kind", "name", "ms", "status"])
+
+    server = comp.create(webserverDAT, "webserver")
+    server.nodeX, server.nodeY = 200, 0
+    server.par.callbacks = callbacks.name
+    server.par.port.expr = "parent().par.Port"
+    if hasattr(server.par, "localaddress"):
+        server.par.localaddress.expr = "'127.0.0.1' if parent().par.Localonly else ''"
+    server.par.active.expr = "parent().par.Active"
+
+    print("tdmcp: component created at %s, MCP endpoint http://127.0.0.1:%d/mcp" % (comp.path, port))
+    return comp
+
+
+if not globals().get("TDMCP_REPO"):
+    raise NameError("tdmcp: set TDMCP_REPO to the repo folder before running bootstrap.py")
+_tdmcp_bootstrap(TDMCP_REPO)

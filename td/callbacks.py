@@ -1,0 +1,149 @@
+"""tdmcp: Web Server DAT callbacks.
+
+This Text DAT is synced to td/callbacks.py in the repo. It only bridges
+TouchDesigner to the tdmcp_core package and reloads that package whenever its
+files change, so code edits apply without touching TD.
+"""
+
+import json
+import os
+import sys
+import time
+import traceback
+
+PACKAGE = "tdmcp_core"
+RESCAN_SECONDS = 0.5
+LOG_ROWS = 200
+
+_state = {"server": None, "stamp": None, "checked": 0.0}
+
+
+def _repo():
+    return parent().par.Repo.eval()
+
+
+def _scan(repo):
+    """Latest modification time of the package and the agent instructions."""
+    latest = 0.0
+    for sub in (os.path.join(repo, "src", PACKAGE), os.path.join(repo, "agent")):
+        for dirpath, _dirs, files in os.walk(sub):
+            for name in files:
+                if name.endswith((".py", ".md")):
+                    try:
+                        latest = max(latest, os.path.getmtime(os.path.join(dirpath, name)))
+                    except OSError:
+                        pass
+    return latest
+
+
+def _instructions(repo):
+    try:
+        with open(os.path.join(repo, "agent", "instructions.md"), encoding="utf-8") as fh:
+            return fh.read()
+    except OSError:
+        return ""
+
+
+def _server():
+    now = time.monotonic()
+    if _state["server"] is not None and now - _state["checked"] < RESCAN_SECONDS:
+        return _state["server"]
+    _state["checked"] = now
+    repo = _repo()
+    src = os.path.join(repo, "src")
+    if not os.path.isdir(os.path.join(src, PACKAGE)):
+        raise FileNotFoundError("tdmcp: package not found, check the Repo folder parameter: %s" % repo)
+    stamp = _scan(repo)
+    if _state["server"] is not None and stamp == _state["stamp"] and _state.get("src") == src:
+        return _state["server"]
+
+    # Point imports at this repo only, even if the Repo parameter changed.
+    previous = _state.get("src")
+    if previous and previous != src and previous in sys.path:
+        sys.path.remove(previous)
+    if src in sys.path:
+        sys.path.remove(src)
+    sys.path.insert(0, src)
+    _state["src"] = src
+    for name in list(sys.modules):
+        if name == PACKAGE or name.startswith(PACKAGE + "."):
+            del sys.modules[name]
+    import tdmcp_core.server as server_module
+
+    _state["server"] = server_module.Server(_instructions(repo))
+    _state["stamp"] = stamp
+    if _state.get("loaded"):
+        print("tdmcp: code reloaded")
+    _state["loaded"] = True
+    return _state["server"]
+
+
+def _log(kind, name, ms, status):
+    table = op("log")
+    if table is None:
+        return
+    table.appendRow([time.strftime("%H:%M:%S"), kind, name, "%.1f" % ms, status])
+    while table.numRows > LOG_ROWS + 1:
+        table.deleteRow(1)
+
+
+def _env():
+    import tdmcp_core.env as env_module
+
+    comp = parent()
+    config = {
+        "port": int(comp.par.Port.eval()),
+        "local_only": bool(comp.par.Localonly.eval()),
+        "exec_python": bool(comp.par.Execpython.eval()),
+    }
+    return env_module.Env(
+        op=op, ui=ui, app=app, project=project, PaneType=PaneType,
+        root=comp, config=config, log=_log,
+    )
+
+
+def onHTTPRequest(webServerDAT, request, response):
+    try:
+        server = _server()
+        return server.handle_http(request, response, _env())
+    except Exception:
+        tb = traceback.format_exc()
+        print("tdmcp error:\n" + tb)
+        _state["server"] = None  # reload on the next request
+        response["statusCode"] = 500
+        response["statusReason"] = "Internal Server Error"
+        response["Content-Type"] = "application/json"
+        response["data"] = json.dumps({"error": tb[-3000:]})
+        return response
+
+
+def onServerStart(webServerDAT):
+    print("tdmcp: listening on http://127.0.0.1:%s/mcp" % webServerDAT.par.port.eval())
+
+
+def onServerStop(webServerDAT):
+    print("tdmcp: server stopped")
+
+
+def onWebSocketOpen(webServerDAT, client, uri):
+    return
+
+
+def onWebSocketClose(webServerDAT, client):
+    return
+
+
+def onWebSocketReceiveText(webServerDAT, client, data):
+    return
+
+
+def onWebSocketReceiveBinary(webServerDAT, client, data):
+    return
+
+
+def onWebSocketReceivePing(webServerDAT, client, data):
+    return
+
+
+def onWebSocketReceivePong(webServerDAT, client, data):
+    return

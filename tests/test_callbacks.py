@@ -1,0 +1,102 @@
+"""Run td/callbacks.py the way the Web Server DAT does, with fake TD globals."""
+
+import json
+import os
+import shutil
+import tempfile
+import time
+import unittest
+
+from fake_td import FakeOP, PaneType, make_world
+
+REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
+
+class FakePar:
+    def __init__(self, value):
+        self.value = value
+
+    def eval(self):
+        return self.value
+
+
+class FakeTable:
+    def __init__(self):
+        self.rows = [["time", "kind", "name", "ms", "status"]]
+
+    @property
+    def numRows(self):
+        return len(self.rows)
+
+    def appendRow(self, row):
+        self.rows.append(row)
+
+    def deleteRow(self, index):
+        del self.rows[index]
+
+
+class CallbacksTests(unittest.TestCase):
+    def setUp(self):
+        # A copy of the repo, so the test can edit files to trigger a reload.
+        self.tmp = tempfile.mkdtemp()
+        for sub in ("src", "agent", "td"):
+            shutil.copytree(os.path.join(REPO, sub), os.path.join(self.tmp, sub),
+                            ignore=shutil.ignore_patterns("__pycache__"))
+        env = make_world()
+        comp = env.root
+        comp.par = type("Pars", (), {})()
+        comp.par.Repo = FakePar(self.tmp)
+        comp.par.Port = FakePar(40500)
+        comp.par.Localonly = FakePar(True)
+        comp.par.Execpython = FakePar(True)
+        self.table = FakeTable()
+        self.ns = {
+            "parent": lambda: comp,
+            "op": lambda path: self.table if path == "log" else env.op(path),
+            "ui": env.ui, "app": env.app, "project": env.project, "PaneType": PaneType,
+            "__name__": "callbacks",
+        }
+        with open(os.path.join(self.tmp, "td", "callbacks.py"), encoding="utf-8") as fh:
+            exec(compile(fh.read(), "callbacks", "exec"), self.ns)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def request(self, payload):
+        req = {"method": "POST", "uri": "/mcp", "clientAddress": "127.0.0.1:5555", "data": json.dumps(payload)}
+        return self.ns["onHTTPRequest"](None, req, {})
+
+    def test_initialize_and_call(self):
+        resp = self.request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
+        self.assertEqual(resp["statusCode"], 200, resp)
+        body = json.loads(resp["data"])
+        self.assertIn("get_context", body["result"]["instructions"])
+        resp = self.request({"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                             "params": {"name": "get_context", "arguments": {}}})
+        text = json.loads(resp["data"])["result"]["content"][0]["text"]
+        self.assertIn("*here (network): /project1", text)
+        self.assertEqual(self.table.rows[-1][2], "get_context")
+
+    def test_hot_reload(self):
+        self.request({"jsonrpc": "2.0", "id": 1, "method": "ping"})
+        first = self.ns["_state"]["server"]
+        path = os.path.join(self.tmp, "agent", "instructions.md")
+        with open(path, "a", encoding="utf-8") as fh:
+            fh.write("\nreloaded marker\n")
+        later = time.time() + 5
+        os.utime(path, (later, later))
+        self.ns["_state"]["checked"] = 0.0
+        resp = self.request({"jsonrpc": "2.0", "id": 2, "method": "initialize", "params": {}})
+        self.assertIsNot(self.ns["_state"]["server"], first)
+        self.assertIn("reloaded marker", json.loads(resp["data"])["result"]["instructions"])
+
+    def test_crash_returns_500_and_resets(self):
+        self.ns["parent"]().par.Repo = FakePar("/nonexistent/repo")
+        self.ns["_state"]["server"] = None
+        resp = self.request({"jsonrpc": "2.0", "id": 1, "method": "ping"})
+        self.assertEqual(resp["statusCode"], 500)
+        self.assertIsNone(self.ns["_state"]["server"])
+
+
+if __name__ == "__main__":
+    unittest.main()
