@@ -135,13 +135,21 @@ class Launcher:
     def _items_recent(self):
         items = []
         for row in self.ctx.recent():
+            known = row.get("detail") or ""
+            label = os.path.basename(row["path"])
+            if row.get("other"):
+                label += " · other computer"
             if row["exists"]:
-                detail = os.path.dirname(row["path"])
+                detail = known or os.path.dirname(row["path"])
+            elif row.get("other"):  # the right column is narrow: time, computer, whether it is here
+                short = " · ".join(p for p in (known.split(" · ")[:2] if known else []))
+                state = "found here" if row.get("moved") else "not here"
+                detail = short + " · " + state if short else state
             elif row.get("moved"):
                 detail = "moved → %s" % os.path.dirname(row["moved"])
             else:
                 detail = "missing"
-            items.append(Item(os.path.basename(row["path"]), detail, row))
+            items.append(Item(label, detail, row))
         return rank(items, self.query, key=lambda i: i.label) if self.query else items
 
     def _items_palette(self):
@@ -442,7 +450,10 @@ class Launcher:
         if self.mode == "recent":
             target = item.value["path"] if item.value["exists"] else item.value.get("moved")
             if not target:
-                self.message = "%s is not where it was, and no file with its name was found" % item.label
+                where = " (it was on %s)" % item.value["machine"] if item.value.get("other") else ""
+                self.message = "%s is not on this computer%s, and no file with its name was found" % (
+                    item.label, where) if where else \
+                    "%s is not where it was, and no file with its name was found" % item.label
                 return False
             self.ctx.open_project(target)
             return True
@@ -458,6 +469,10 @@ class Launcher:
             self.message = setter(other) if setter else ""
             self.refresh(keep=True)
             return False
+        if self.mode == "settings" and item.value == "Libraryfolder" and not self.query.strip() \
+                and not self.ctx.library_pending():
+            self.ctx.choose_library()  # the folder dialog, once the launcher is out of the way
+            return True
         if self.mode == "settings":
             self.message = self.ctx.change_setting(item.value, self.query)
             self.query = ""

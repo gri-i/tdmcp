@@ -24,18 +24,6 @@ class PlacesTests(unittest.TestCase):
         places.save_locations(comp, rows)
         self.assertEqual(places.load_locations(comp)[0]["zoom"], 1.0)
 
-    def test_journal_and_merge(self):
-        folder = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, folder, True)
-        path = os.path.join(folder, "recent.json")
-        self.assertTrue(places.remember("/a/one.toe", path))
-        self.assertFalse(places.remember("/a/one.toe", path))   # already on top: no write
-        self.assertTrue(places.remember("/a/two.toe", path))
-        self.assertFalse(places.remember("/a/not_a_project.tox", path))
-        self.assertEqual(places.read_journal(path), ["/a/two.toe", "/a/one.toe"])
-        self.assertEqual(places.merged(["/a/three.toe", "/a/one.toe"], ["/a/two.toe", "/a/one.toe"]),
-                         ["/a/three.toe", "/a/one.toe", "/a/two.toe"])
-
     def test_find_moved(self):
         folder = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, folder, True)

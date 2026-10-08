@@ -193,8 +193,11 @@ def heartbeat(comp, every=2.0):
         before = summary()
         message = tick(comp, {"project": td.project.name, "td_build": parse_build(td.app)[0]})
         try:
-            from .launcher import places
-            places.remember(os.path.join(str(td.project.folder), str(td.project.name)))
+            from .launcher import library, places
+            journal = os.path.join(library.folder_of(comp), library.JOURNAL)
+            library.migrate(places.recent_file(), journal)
+            library.remember(journal, os.path.join(str(td.project.folder), str(td.project.name)),
+                             parse_build(td.app)[0])
         except Exception:
             pass
         try:

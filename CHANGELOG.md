@@ -2,6 +2,7 @@
 
 ## 1.4.0 — not released yet
 
+- Local: **Library folder** setting (typed or picked in a dialog; Enter again copies the old library over). Recent Projects: the journal lives in the library folder, so every machine sharing it sees the same list, with time, computer and TD build; projects from another computer are marked and looked for here by name.
 - Locations: no preview any more (it covered the list); the operators it used are removed from the component.
 - Launcher: operators are drawn in their family's colour, as in TD's OP menu (Create OP, Search OP, Search Code, Changes, the root search); the selected row brighter; Create OP's title takes the colour of the family filter. Colours come from TD's own theme (`ui.colors['TOP']` …); COMP, nearly black there, is lifted to grey.
 - Launcher help: Settings → Help lists cheat sheets for every tool, `?` on an empty line opens the one for the tool at hand, typing searches the help, Help language switches Russian / English. The very first opening of the launcher shows "Getting started" once.

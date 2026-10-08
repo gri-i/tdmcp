@@ -1,16 +1,13 @@
 """Locations, Recent Projects and Palette for the launcher. Plain Python: the TD glue is in td_context.
 
 Locations are views of the network editor saved by name (network, position, zoom), kept in the tdmcp
-component's storage, so they belong to the project. Recent Projects merges TouchDesigner's own list with tdmcp's journal (~/.tdmcp/recent.json,
-written while a project is open); a file that is gone is looked for by name. Palette lists the .tox of
-Derivative's palette."""
+component's storage, so they belong to the project. For Recent Projects (its journal is in library.py)
+a file that is gone is looked for by name. Palette lists the .tox of Derivative's palette."""
 
-import json
 import os
 import subprocess
 import time
 
-RECENT_LIMIT = 50
 LOCATIONS_KEY = "tdmcp_locations"
 
 
@@ -38,40 +35,8 @@ def add_location(rows, name, network, x, y, zoom):
 # -- recent projects ---------------------------------------------------------------------------------
 
 def recent_file():
+    """tdmcp's journal before 1.4 (one per computer); library.migrate brings it into the library's."""
     return os.path.join(os.path.expanduser("~"), ".tdmcp", "recent.json")
-
-
-def read_journal(path=None):
-    try:
-        with open(path or recent_file(), encoding="utf-8") as fh:
-            data = json.load(fh)
-        return [str(p) for p in data if isinstance(p, str)]
-    except (OSError, ValueError):
-        return []
-
-
-def remember(project_path, path=None):
-    """Put the open project at the top of the journal (only writes when it changes)."""
-    if not project_path or not project_path.lower().endswith(".toe"):
-        return False
-    journal = read_journal(path)
-    if journal and journal[0] == project_path:
-        return False
-    journal = [project_path] + [p for p in journal if p != project_path]
-    target = path or recent_file()
-    os.makedirs(os.path.dirname(target), exist_ok=True)
-    with open(target, "w", encoding="utf-8") as fh:
-        json.dump(journal[:RECENT_LIMIT], fh, ensure_ascii=False, indent=0)
-    return True
-
-
-def merged(td_recent, journal):
-    """Newest first, each file once: TouchDesigner's list, then what only the journal knows."""
-    out = []
-    for path in list(td_recent or []) + list(journal or []):
-        if path and path not in out:
-            out.append(path)
-    return out[:RECENT_LIMIT]
 
 
 def find_moved(path, runner=None):

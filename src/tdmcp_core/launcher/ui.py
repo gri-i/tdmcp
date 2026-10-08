@@ -67,6 +67,10 @@ def ensure(env, comp, keys_file):
         made = page.appendInt("Autosave", label="Autosave every (min, 0 = off)")[0]
         made.min, made.max, made.clampMin = 0, 600, True
         made.default = made.val = 10
+    if not hasattr(comp.par, "Libraryfolder"):  # Local's library; empty = Documents/tdmcp/library
+        page = next((p for p in comp.customPages if p.name == "Tdmcp"), None) or comp.appendCustomPage("Tdmcp")
+        made = page.appendFolder("Libraryfolder", label="Library folder (empty = default)")[0]
+        made.default = made.val = ""
     wheel = comp.op("wheel")
     if wheel is None:  # alt + wheel over a parameter changes it
         wheel = comp.create(td.mouseinCHOP, "wheel")

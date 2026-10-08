@@ -7,12 +7,48 @@ import time
 
 from .. import changes as change_log
 from ..tools.common import current_network, current_pane, show, undo_block, walk
-from . import assets, help_text, places
+import sys
+
+from . import assets, help_text, library, places
 from . import defaults as own_defaults
 from .hotkey import OFF, TOOLS as HOTKEY_TOOLS, effective as effective_hotkey, parse as parse_hotkey
 from .match import FAMILIES
 
 SAFE_NAME = re.compile(r"[^A-Za-z0-9_\-]+")
+PENDING = sys.__dict__.setdefault("_tdmcp_library", {})  # {"move": (old, new)} until Enter copies it
+
+
+def short_path(path, width=38):
+    home = os.path.expanduser("~")
+    if path.startswith(home):
+        path = "~" + path[len(home):]
+    return path if len(path) <= width else "…" + path[-(width - 1):]
+
+
+def set_library(comp, new_setting):
+    """Point Library folder at new_setting ('' = default); remember the move when the old one has .tox.
+    Returns a message."""
+    old = library.folder_of(comp)
+    comp.par.Libraryfolder.val = new_setting
+    new = library.folder_of(comp)
+    os.makedirs(new, exist_ok=True)
+    PENDING.pop("move", None)
+    count = len(library.tox_files(old)) if os.path.normcase(old) != os.path.normcase(new) else 0
+    if count:
+        PENDING["move"] = (old, new)
+        return "library: %s · the old one has %d .tox: Enter on Library folder again copies them here" % (
+            short_path(new), count)
+    return "library: %s" % short_path(new)
+
+
+def pick_library(comp):
+    """The folder dialog (run on a later frame, with the launcher closed so the dialog is in front)."""
+    import td  # only inside TouchDesigner
+    chosen = td.ui.chooseFolder(title="tdmcp library folder", start=library.folder_of(comp))
+    if chosen:
+        message = set_library(comp, str(chosen))
+        td.ui.status = "tdmcp " + message
+        print("tdmcp: " + message)
 
 
 def project_label(env):
@@ -114,16 +150,34 @@ class TDContext:
         return "forgot %s" % name
 
     def recent(self):
-        td_list = list(getattr(self.env.app, "recentFiles", []) or [])
-        rows, looked = [], 0
-        for path in places.merged(td_list, places.read_journal()):
+        """Projects from the library's journal (every computer that uses this library) and TD's own list,
+        newest first, each path once."""
+        here = library.machine_name()
+        journal = os.path.join(self.library_dir(), library.JOURNAL)
+        library.migrate(places.recent_file(), journal, here)
+        entries = library.read(journal)
+        known = {e["path"] for e in entries}
+        for path in getattr(self.env.app, "recentFiles", []) or []:
+            if path and path not in known:
+                entries.append({"path": path, "machine": here, "build": "", "time": 0})
+                known.add(path)
+        rows, seen, looked = [], set(), 0
+        for entry in entries:
+            path = entry["path"]
+            if path in seen:
+                continue
+            seen.add(path)
             exists = os.path.isfile(path)
             moved = None
             if not exists and looked < 5:  # Spotlight takes a moment per file
                 looked += 1
                 found = places.find_moved(path)
                 moved = found[0] if found else None
-            rows.append({"path": path, "exists": exists, "moved": moved})
+            rows.append({"path": path, "exists": exists, "moved": moved,
+                         "other": bool(entry["machine"]) and entry["machine"] != here,
+                         "machine": entry["machine"], "detail": library.detail(entry)})
+            if len(rows) >= library.LIMIT:
+                break
         return rows
 
     def open_project(self, path):
@@ -212,13 +266,20 @@ class TDContext:
     # -- library -------------------------------------------------------------------------
 
     def library_dir(self):
-        """library/ in the repo while developing; Documents/tdmcp/library on any other machine."""
-        if self.env.config.get("dev") and self.env.config.get("repo"):
-            folder = os.path.join(self.env.config["repo"], "library")
-        else:
-            folder = os.path.join(os.path.expanduser("~"), "Documents", "tdmcp", "library")
+        """The Library folder parameter; empty: library/ in the repo while developing, else
+        Documents/tdmcp/library."""
+        folder = library.folder_of(self.comp)
         os.makedirs(folder, exist_ok=True)
         return folder
+
+    def library_pending(self):
+        move = PENDING.get("move")
+        return bool(move) and os.path.normcase(move[1]) == os.path.normcase(self.library_dir())
+
+    def choose_library(self):
+        import td  # only inside TouchDesigner
+        td.run("import tdmcp_core.launcher.td_context as t; t.pick_library(op(%r))" % self.comp.path,
+               delayFrames=3)
 
     def library(self):
         folder = self.library_dir()
@@ -291,6 +352,7 @@ class TDContext:
         rows.append(("Disconnect", "Disconnect Claude Code", ""))
         minutes = int(par.Autosave.eval()) if hasattr(par, "Autosave") else 10
         rows.append(("Autosave", "Autosave /project1 to Backup", "every %d min" % minutes if minutes else "off"))
+        rows.append(("Libraryfolder", "Library folder", short_path(self.library_dir())))
         rows.append(("Reload", "Reload tdmcp", "code and the component's scripts"))
         return rows
 
@@ -335,6 +397,16 @@ class TDContext:
                 return "type the minutes between backups (0 = off), then Enter"
             par.Autosave.val = min(600, int(typed))
             return "autosave %s" % ("every %s min" % typed if int(typed) else "off")
+        if key == "Libraryfolder" and hasattr(par, "Libraryfolder"):
+            if typed:
+                return set_library(self.comp, "" if typed.lower() == "default" else typed)
+            move = PENDING.pop("move", None)
+            if move:
+                tox, files, conflicts = library.copy_library(*move)
+                note = "; kept %d of the new folder's own (same name, other file): %s" % (
+                    len(conflicts), ", ".join(conflicts[:3])) if conflicts else ""
+                return "copied %d .tox and %d asset file(s) into %s%s" % (tox, files, short_path(move[1]), note)
+            return ""
         if key == "Reload":
             from .. import maintenance
             return maintenance.reload(self.env)
