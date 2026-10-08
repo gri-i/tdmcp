@@ -3,7 +3,10 @@
 import unittest
 from types import SimpleNamespace as NS
 
-import numpy as np
+try:
+    import numpy as np
+except ImportError:  # TouchDesigner ships numpy; a plain Python may not
+    np = None
 
 from fake_td import make_world  # noqa: F401  (puts src on sys.path)
 
@@ -11,6 +14,7 @@ from tdmcp_core.registry import ToolError
 from tdmcp_core.tools import capture
 
 
+@unittest.skipIf(np is None, "numpy is not installed")
 class GridTests(unittest.TestCase):
     def test_shape(self):
         self.assertEqual(capture.grid_shape(1), (1, 1))
@@ -37,6 +41,7 @@ class GridTests(unittest.TestCase):
         self.assertAlmostEqual(float(top_down[6 + 4, 6 + 4, 0]), 0.09, places=5)  # empty fourth cell
 
 
+@unittest.skipIf(np is None, "numpy is not installed")
 class ChopGraphTests(unittest.TestCase):
     def test_lines_in_their_colours(self):
         values = np.array([np.linspace(-1, 1, 50), np.full(50, 0.5)])
