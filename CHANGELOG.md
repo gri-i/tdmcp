@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.0 — not released yet
+
+- Launcher: typing on the root page searches tools, operator types, operators, the library and Changes at once.
+- Launcher: Tab or a right click lists a row's actions (go to, copy path, open parameters; insert, show in Finder, delete; create, save or forget a default); a left click selects a row.
+- Local: saving copies the files the COMP uses into library/assets (shared, each file once) and points its parameters there; inserting relinks them on another machine.
+- Copied paths start with the project name while several TouchDesigners run.
+- Settings: Reload tdmcp — the code and the component's own scripts (callbacks, keys, parameter buttons, ticker).
+
 ## 1.1.0 — 2026-10-08
 
 - Launcher takes the keyboard as soon as it opens, no click needed; typing never reaches the network editor behind it.

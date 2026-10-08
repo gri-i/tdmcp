@@ -31,7 +31,7 @@ Changing (each call is one undo step; the user's network editor follows the chan
 - exec_python — anything the tools above do not cover; keep each call small. op('name') resolves against *here; here, this and selected are predefined.
 
 Several TouchDesigners:
-- When get_context lists other TouchDesigners, list_instances shows them. Calls run in the hub (the TD Claude Code is connected to) unless they name another: add instance (its port, project name or build) to any tool's arguments. Say which TD you are working in when it is not the hub.
+- When get_context lists other TouchDesigners, list_instances shows them. Calls run in the hub (the TD Claude Code is connected to) unless they name another: add instance (its port, project name or build) to any tool's arguments. Say which TD you are working in when it is not the hub. A path the user pastes as NewProject.1:/project1/noise1 is in the TD whose project is NewProject.1: pass instance="NewProject.1".
 
 Rules:
 - Never modify /project1/tdmcp (this plugin), /sys, /ui or /local.
