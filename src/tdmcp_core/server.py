@@ -69,6 +69,8 @@ class Server:
 
     def handle_http(self, request, response, env):
         instances.ensure_once(env)  # ticker and Listenport, also for components with an older callbacks DAT
+        if getattr(env.root, "path", None) and "repo" in env.config:
+            instances.heartbeat(env.root)  # also while TD is not cooking frames (power off, paused, in the back)
         method = str(request.get("method", "")).upper()
         path = str(request.get("uri", "/")).split("?", 1)[0] or "/"
 
