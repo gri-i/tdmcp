@@ -43,10 +43,11 @@ class ChopGraphTests(unittest.TestCase):
         graph = capture.chop_graph(values, 100, 60)
         self.assertEqual(graph.shape, (60, 100, 4))
         first, second = capture.CHANNEL_COLORS[:2]
-        colours = {tuple(np.round(px[:3], 3)) for px in graph.reshape(-1, 4)}
-        self.assertIn(tuple(np.round(first, 3)), colours)
-        self.assertIn(tuple(np.round(second, 3)), colours)
-        rising = [int(np.argmax(np.all(np.isclose(graph[:, x, :3], first), axis=1))) for x in (5, 50, 95)]
+        def has(colour):
+            return bool(np.all(np.isclose(graph[:, :, :3], colour, atol=1e-3), axis=-1).any())
+        self.assertTrue(has(first))
+        self.assertTrue(has(second))
+        rising = [int(np.argmax(np.all(np.isclose(graph[:, x, :3], first, atol=1e-3), axis=1))) for x in (5, 50, 95)]
         self.assertLess(rising[0], rising[1])
         self.assertLess(rising[1], rising[2])  # row 0 is the bottom: a rising channel climbs
 
