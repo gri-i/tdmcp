@@ -1,0 +1,61 @@
+"""Stage 12: snapshots of any operator, grids, the Perform window."""
+
+import unittest
+from types import SimpleNamespace as NS
+
+import numpy as np
+
+from fake_td import make_world  # noqa: F401  (puts src on sys.path)
+
+from tdmcp_core.registry import ToolError
+from tdmcp_core.tools import capture
+
+
+class GridTests(unittest.TestCase):
+    def test_shape(self):
+        self.assertEqual(capture.grid_shape(1), (1, 1))
+        self.assertEqual(capture.grid_shape(2), (2, 1))
+        self.assertEqual(capture.grid_shape(4), (2, 2))
+        self.assertEqual(capture.grid_shape(5), (3, 2))
+        self.assertEqual(capture.grid_shape(9), (3, 3))
+
+    def test_compose_keeps_td_orientation(self):
+        # TD arrays: row 0 is the bottom. A red image whose bottom row is green.
+        image = np.zeros((4, 6, 4), np.float32)
+        image[:] = (1, 0, 0, 1)
+        image[0] = (0, 1, 0, 1)
+        label = np.zeros((2, 6, 4), np.float32)
+        label[:] = (0, 0, 1, 1)
+        out = capture.compose([(image, label), (image, label), (image, label)], cols=2)
+        self.assertEqual(out.shape, (2 * 6 + 4, 2 * 6 + 4, 4))
+        top_down = np.flipud(out)
+        self.assertEqual(tuple(top_down[0, 0]), (0, 0, 1, 1))      # first cell: label on top
+        self.assertEqual(tuple(top_down[2, 0]), (1, 0, 0, 1))      # then the image
+        self.assertEqual(tuple(top_down[5, 0]), (0, 1, 0, 1))      # its bottom row stays at the bottom
+        self.assertEqual(tuple(top_down[0, 6 + 4]), (0, 0, 1, 1))  # second cell to the right, after the gap
+        self.assertEqual(tuple(top_down[6 + 4, 0]), (0, 0, 1, 1))  # third cell on the next row
+        self.assertAlmostEqual(float(top_down[6 + 4, 6 + 4, 0]), 0.09, places=5)  # empty fourth cell
+
+
+class SizeTests(unittest.TestCase):
+    def test_viewer_size(self):
+        chop = NS(isPanel=False, par=NS())
+        self.assertEqual(capture.viewer_size(chop, 512), (512, 384))
+        panel = NS(isPanel=True, par=NS(w=NS(eval=lambda: 1920), h=NS(eval=lambda: 1080)))
+        self.assertEqual(capture.viewer_size(panel, 512), (512, 288))
+
+
+class PerformTests(unittest.TestCase):
+    def test_what_the_perform_window_shows(self):
+        out = NS(path="/project1/out")
+        window = NS(path="/perform", par=NS(winop=NS(eval=lambda: out)))
+        env = NS(project=NS(performWindowPath="/perform"), op=lambda p: window if p == "/perform" else None)
+        self.assertIs(capture.perform_target(env), out)
+        empty = NS(path="/perform", par=NS(winop=NS(eval=lambda: "")))
+        env.op = lambda p: empty if p == "/perform" else None
+        with self.assertRaises(ToolError):
+            capture.perform_target(env)
+
+
+if __name__ == "__main__":
+    unittest.main()
