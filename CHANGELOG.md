@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.3.0 — not released yet
+## 1.3.0 — 2026-10-08
 
 - Launcher: Locations (saved views with a live preview of their output TOP), Recent Projects (with moved files found by name), Palette (Derivative's).
 - Create OP also on Shift+Tab.

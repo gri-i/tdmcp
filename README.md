@@ -2,7 +2,7 @@
 
 MCP server that runs inside TouchDesigner, so Claude Code can see and edit a live project.
 
-Version 1.2.0. macOS (Intel and Apple Silicon) and Windows; TouchDesigner 2025.32050 or newer, checked on 2025.32820 and 2025.33230.
+Version 1.3.0. macOS (Intel and Apple Silicon) and Windows; TouchDesigner 2025.32050 or newer, checked on 2025.32820 and 2025.33230.
 
 ## Tools
 
