@@ -7,7 +7,7 @@ import time
 
 from .. import changes as change_log
 from ..tools.common import current_network, current_pane, show, undo_block, walk
-from . import assets, places
+from . import assets, help_text, places
 from . import defaults as own_defaults
 from .hotkey import OFF, TOOLS as HOTKEY_TOOLS, effective as effective_hotkey, parse as parse_hotkey
 from .match import FAMILIES
@@ -298,6 +298,19 @@ class TDContext:
         rows.append(("Autosave", "Autosave /project1 to Backup", "every %d min" % minutes if minutes else "off"))
         rows.append(("Reload", "Reload tdmcp", "code and the component's scripts"))
         return rows
+
+    def help_lang(self):
+        return help_text.lang_of(help_text.load_prefs().get("lang", ""))
+
+    def set_help_lang(self, lang):
+        help_text.save_prefs({"lang": help_text.lang_of(lang)})
+        return "help language: %s" % help_text.LANG_NAMES[help_text.lang_of(lang)]
+
+    def first_open(self):
+        try:
+            return help_text.first_time()
+        except OSError:
+            return False
 
     def change_setting(self, key, typed):
         par = self.comp.par

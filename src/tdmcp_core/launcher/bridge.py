@@ -21,9 +21,12 @@ def open_launcher(env, state, win=None, mode="root"):
     """Open the launcher at its root page (the hotkey, the frog button in TD's top bar) or at one tool."""
     comp = env.root
     win = win or ui.ensure(env, comp, ui.keys_file(env))
-    launcher = Launcher(TDContext(env, claude_link))
+    context = TDContext(env, claude_link)
+    launcher = Launcher(context)
     if mode != "root":
         launcher.enter_mode(mode)
+    elif context.first_open():  # the very first time: how to start, once
+        launcher.open_help("start", back=("root", "", 0, 0))
     state["launcher"] = launcher
     ui.render(comp, launcher.view())
     win.par.winopen.pulse()

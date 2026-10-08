@@ -265,14 +265,15 @@ class LocalAndSettingsTests(Base):
 
     def test_settings(self):
         self.go("settings")
-        self.assertEqual(self.labels(), ["Active", "Port", "Hotkey"])
+        self.assertEqual(self.labels(), ["Help", "Active", "Port", "Hotkey", "Help language"])
+        self.l.key("down")
         self.l.key("enter")
         self.assertFalse(self.ctx.pars["Active"])
         self.l.key("down")
         self.type("40600")
         self.l.key("enter")
         self.assertEqual(self.ctx.pars["Port"], 40600)
-        self.assertEqual(self.l.index, 1)  # stays on the row
+        self.assertEqual(self.l.index, 2)  # stays on the row
         self.assertEqual(self.l.view()["footer"], "Port changed")
 
 

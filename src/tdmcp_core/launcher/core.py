@@ -5,10 +5,12 @@ backspace edits the query (on an empty query it goes back), cmd/ctrl+delete (pre
 item, forgets a Create OP default or clears the Changes list. Typing filters the list; in Create OP a
 query starting with '=' saves the selected operator's settings as its type's default. Typing on the root
 page searches everything at once (tools, operator types, operators, the library, Changes). Tab (or a
-right click on a row) lists what can be done with the selected row; Tab or left goes back."""
+right click on a row) lists what can be done with the selected row; Tab or left goes back. '?' on an
+empty line opens the help for the tool at hand; Settings → Help lists every topic."""
 
 import os
 
+from . import help_text
 from .match import FAMILIES, family_of, rank
 
 VISIBLE = 12
@@ -25,6 +27,7 @@ ROOT_ITEMS = (
     ("settings", "Settings", "server, hotkeys, Claude Code"),
 )
 TITLES = {key: title for key, title, _ in ROOT_ITEMS}
+TITLES["help"] = "Help"
 
 
 class Item:
@@ -49,6 +52,9 @@ class Launcher:
         self.saved = None        # where Tab came from: (mode, query, index, top)
         self.actions = []        # (label, key) for the row Tab was pressed on
         self.target = None       # (kind, object) of that row
+        self.help_topic = None   # help: the topic being read
+        self.help_back = None    # a topic opened with '?': where ← goes (mode, query, index, top)
+        self.list_back = None    # the list of topics opened with '?': where ← goes
         # Search OP looks in the network that was open when the launcher opened; the editor following
         # the results must not move the search along with it.
         self.base = ctx.network()
@@ -108,6 +114,10 @@ class Launcher:
         found += [Item(os.path.splitext(os.path.basename(f))[0], "Local · tox", ("load", f))
                   for f in rank(self.ctx.library(), self.query,
                                 key=lambda f: os.path.splitext(os.path.basename(f))[0], limit=3)]
+        lang = self.help_lang()
+        topics = [(t, help_text.title(t, lang)) for t in help_text.topic_ids()] + [(None, "Help"), (None, "Справка")]
+        found += [Item(name if tid else "Help", "Help", ("help", tid))
+                  for tid, name in rank(topics, self.query, key=lambda t: t[1], limit=2)]
         changed = [r for r in self.ctx.changes() if r.get("op") is not None]
         found += [Item(r["path"], "Changes · %s" % r["action"], ("goto", r["op"]))
                   for r in rank(changed, self.query, key=lambda r: r["path"].rsplit("/", 1)[-1], limit=3)]
@@ -137,6 +147,43 @@ class Launcher:
     def _items_palette(self):
         items = [Item(name, category, path) for name, category, path in self.ctx.palette()]
         return rank(items, self.query, key=lambda i: i.label) if self.query else items
+
+    def help_lang(self):
+        reader = getattr(self.ctx, "help_lang", None)
+        return help_text.lang_of(reader() if reader else "")
+
+    def _items_help(self):
+        lang = self.help_lang()
+        if not self.query:
+            return [Item(help_text.title(t, lang), "", ("topic", t, 0)) for t in help_text.topic_ids()]
+        items = []
+        for tid, index, text in help_text.search(self.query, lang):
+            if index is None:
+                items.append(Item(text, "", ("topic", tid, 0)))
+            else:
+                short = text if len(text) <= 56 else text[:55].rstrip() + "…"  # the topic sits on the right
+                items.append(Item(short, help_text.title(tid, lang), ("topic", tid, index)))
+        return items
+
+    def _items_help_topic(self):
+        rows = []
+        for line in help_text.lines(self.help_topic, self.help_lang()):
+            rows += [Item(row, "", None) for row in help_text.wrap(line)]
+        return rows
+
+    def open_help(self, topic=None, line=0, back=None):
+        """The list of topics (topic None) or one topic, scrolled to its line'th line. back: the state '?'
+        was pressed in, to return to with ←."""
+        if topic is None:
+            self.list_back = back
+            self.enter_mode("help")
+            return
+        self.help_back = back
+        self.help_topic = topic
+        self.enter_mode("help_topic")
+        row = sum(len(help_text.wrap(l)) for l in help_text.lines(topic, self.help_lang())[:line])
+        self.index = min(row, max(len(self.items) - 1, 0))
+        self._scroll()
 
     def _items_actions(self):
         return [Item(label, "", key) for label, key in self.actions]
@@ -223,7 +270,10 @@ class Launcher:
         return []
 
     def _items_settings(self):
-        items = [Item(label, value, key) for key, label, value in self.ctx.settings()]
+        lang = self.help_lang()
+        items = [Item("Help", "Enter, or ? in any tool", "Help")]
+        items += [Item(label, value, key) for key, label, value in self.ctx.settings()]
+        items.append(Item("Help language", help_text.LANG_NAMES[lang], "Helplang"))
         if self.query and 0 <= self.index < len(items):
             items[self.index].detail = "→ " + self.query
         return items
@@ -261,7 +311,9 @@ class Launcher:
                 self.refresh(keep=self.mode == "settings")
             elif self.mode != "root":
                 self._back()
-        elif char and len(char) == 1 and char.isprintable() and not (ctrl or cmd):
+        elif char == "?" and not self.query and self.mode not in ("help", "help_topic") and not (ctrl or cmd):
+            self.open_help(help_text.FOR_MODE.get(self.mode), back=(self.mode, self.query, self.index, self.top))
+        elif char and len(char) == 1 and char.isprintable() and not (ctrl or cmd) and self.mode != "help_topic":
             self.query += char
             self.confirm = None
             self.refresh(keep=self.mode == "settings")  # in Settings typing is a value, not a filter
@@ -274,6 +326,19 @@ class Launcher:
             self._follow()
 
     def _back(self):
+        if self.mode in ("help", "help_topic"):
+            back = self.help_back if self.mode == "help_topic" else self.list_back
+            self.help_back = None
+            if self.mode == "help":
+                self.list_back = None
+            if back is not None:
+                mode, query, index, top = back
+                self.mode, self.query, self.confirm, self.message = mode, query, None, ""
+                self.refresh()
+                self.index, self.top = min(index, max(len(self.items) - 1, 0)), top
+            else:
+                self.enter_mode("help" if self.mode == "help_topic" else "settings")
+            return
         if self.mode == "actions":
             mode, query, index, top = self.saved
             self.mode, self.query, self.confirm = mode, query, None
@@ -296,7 +361,7 @@ class Launcher:
 
     def _right(self):
         item = self.current
-        if self.mode == "root" and item is not None:
+        if self.mode in ("root", "help") and item is not None:
             return self._enter()
         if self.mode == "create":
             self.family = (self.family + 1) % (len(FAMILIES) + 1)
@@ -311,8 +376,18 @@ class Launcher:
         item = self.current
         if self.mode == "actions":
             return self._run_action(item.value) if item is not None else False
+        if self.mode == "help_topic":
+            return False
+        if self.mode == "help":
+            if item is not None:
+                _kind, topic, line = item.value
+                self.open_help(topic, line)  # ← comes back to the list
+            return False
         if self.mode == "root":
             if item is None:
+                return False
+            if isinstance(item.value, tuple) and item.value[0] == "help":
+                self.open_help(item.value[1], back=("root", self.query, self.index, self.top))
                 return False
             if isinstance(item.value, tuple):
                 kind, target = item.value
@@ -374,6 +449,15 @@ class Launcher:
         if self.mode == "palette":
             self.ctx.load_palette(item.value)
             return True
+        if self.mode == "settings" and item.value == "Help":
+            self.open_help()
+            return False
+        if self.mode == "settings" and item.value == "Helplang":
+            setter = getattr(self.ctx, "set_help_lang", None)
+            other = help_text.LANGS[(help_text.LANGS.index(self.help_lang()) + 1) % len(help_text.LANGS)]
+            self.message = setter(other) if setter else ""
+            self.refresh(keep=True)
+            return False
         if self.mode == "settings":
             self.message = self.ctx.change_setting(item.value, self.query)
             self.query = ""
@@ -510,6 +594,8 @@ class Launcher:
             kind, obj = self.target
             name = obj[0].path if kind == "dat" else getattr(obj, "path", None) or os.path.basename(str(obj))
             title = "Actions · " + os.path.basename(name.rstrip("/")) if "/" in name else "Actions · " + name
+        if self.mode == "help_topic":
+            title = "Help · " + help_text.title(self.help_topic, self.help_lang())
         if self.mode == "create":
             title += " · " + ("all" if not self.family else FAMILIES[self.family - 1])
         if self.mode == "search_op" and self.search_roots:
@@ -523,7 +609,9 @@ class Launcher:
             else:
                 rows.append(("", "", False))
         hints = {
-            "root": "type to search everything · ↑↓ choose · Enter open · Tab actions · Esc close",
+            "root": "type to search everything · ↑↓ choose · Enter open · Tab actions · ? help · Esc close",
+            "help": "type to search the help · Enter open · ← back · Esc close",
+            "help_topic": "↑↓ scroll · ← back · Esc close",
             "actions": "↑↓ choose · Enter do it · Tab or ← back",
             "create": "pieces: a de ou · ←→ family · Enter create, click to place · = saves a default",
             "search_op": "name - type · ↑↓ the editor follows · → into a COMP · ← back",

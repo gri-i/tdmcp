@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0 — not released yet
+
+- Launcher help: Settings → Help lists cheat sheets for every tool, `?` on an empty line opens the one for the tool at hand, typing searches the help, Help language switches Russian / English. The very first opening of the launcher shows "Getting started" once.
+
 ## 1.3.0 — 2026-10-08
 
 - Launcher: Locations (saved views with a live preview of their output TOP), Recent Projects (with moved files found by name), Palette (Derivative's).
