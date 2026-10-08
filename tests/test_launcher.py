@@ -122,6 +122,15 @@ class HotkeyTests(unittest.TestCase):
         self.assertEqual(hotkey.parse("option+cmd+k"), ("k", frozenset({"alt", "cmd"})))
         self.assertEqual(hotkey.effective(""), hotkey.DEFAULT)
         self.assertEqual(hotkey.effective(" cmd+k "), "cmd+k")
+        self.assertIsNone(hotkey.conflict(hotkey.parse(hotkey.DEFAULT)))
+
+    def test_td_shortcuts(self):
+        self.assertEqual(hotkey.conflict(hotkey.parse("alt+k"), windows=False), "Dialogs > Key Manager")
+        self.assertIsNone(hotkey.conflict(hotkey.parse("alt+shift+k"), windows=False))
+        self.assertEqual(hotkey.conflict(hotkey.parse("cmd+s"), windows=False), "File > Save")
+        self.assertIsNone(hotkey.conflict(hotkey.parse("ctrl+s"), windows=False))
+        self.assertEqual(hotkey.conflict(hotkey.parse("ctrl+s"), windows=True), "File > Save")
+
         for bad in ("space", "ctrl+a+b", ""):
             with self.assertRaises(ValueError):
                 hotkey.parse(bad)
@@ -280,6 +289,18 @@ class ToolbarTests(unittest.TestCase):
             shutil.rmtree(folder)
 
 
+    def test_icons_match_the_button(self):
+        import base64
+        import struct
+        from tdmcp_core.launcher import frog_icons, toolbar
+        bw, bh = toolbar.SIZE
+        for state in toolbar.STATES:
+            data = base64.b64decode(frog_icons.PNG[state])
+            w, h = struct.unpack(">II", data[16:24])
+            self.assertEqual(w * bh, h * bw, state)  # the button's shape: no stretching
+            self.assertEqual(w % bw, 0, state)       # whole screen pixels per icon pixel
+
+
 class HotkeyWarningTests(unittest.TestCase):
     def test_wrong_hotkey_warns_once(self):
         import contextlib
@@ -303,3 +324,27 @@ class HotkeyWarningTests(unittest.TestCase):
             self.assertNotIn("hotkey_warning", state)
         finally:
             ui.ensure, ui.keys_file = saved
+
+    def test_td_shortcut_warns_once_and_still_opens(self):
+        import contextlib
+        import io
+        from types import SimpleNamespace as NS
+        from tdmcp_core.launcher import bridge, hotkey as hk, ui
+
+        hotkey_par = NS(eval=lambda: "alt+k")
+        env = NS(root=NS(par=NS(Hotkey=hotkey_par)), ui=NS(status=""), config={})
+        info = NS(key="k", character="k", ctrl=False, cmd=False, alt=True, shift=False)
+        opened = []
+        saved = ui.ensure, ui.keys_file, bridge.open_launcher, hk.conflict
+        ui.ensure, ui.keys_file = (lambda *a: NS(isOpen=False)), (lambda env: "")
+        bridge.open_launcher = lambda env, state, win=None: opened.append(1)
+        hk.conflict = lambda spec, windows=False: saved[3](spec, windows=False)
+        try:
+            state, out = {}, io.StringIO()
+            with contextlib.redirect_stdout(out):
+                for _ in range(3):
+                    bridge.handle_key(env, info, state)
+            self.assertEqual(out.getvalue().count("Key Manager"), 1)
+            self.assertEqual(len(opened), 3)
+        finally:
+            ui.ensure, ui.keys_file, bridge.open_launcher, hk.conflict = saved

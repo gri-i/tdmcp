@@ -82,7 +82,7 @@ def _tdmcp_bootstrap(repo, host=None, embed=False, name="tdmcp"):
     py = page.appendToggle("Execpython", label="Allow Python execution")[0]
     py.default = py.val = True
     hotkey = page.appendStr("Hotkey", label="Launcher hotkey")[0]
-    hotkey.default = hotkey.val = ""  # empty: alt+space on macOS, ctrl+shift+space on Windows
+    hotkey.default = hotkey.val = ""  # empty: alt+shift+k on macOS, ctrl+shift+space on Windows
     repo_par = page.appendFolder("Repo", label="Repo folder (development)")[0]
     repo_par.val = "" if embed else repo
     page.appendPulse("Connect", label="Connect Claude Code")

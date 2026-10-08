@@ -23,6 +23,7 @@ ACCENT = (0.24, 0.86, 0.5)          # green
 SELECTED_BG = (0.07, 0.27, 0.15)
 SELECTED_TEXT = (0.72, 1.0, 0.82)
 FONTS = ("Helvetica Neue", "Segoe UI", "Arial", "Verdana")
+FOCUS_FRAMES = 60           # stop trying to take the keyboard after about a second
 
 
 def _rgb(par_prefix, comp, color):
@@ -56,7 +57,7 @@ def ensure(env, comp, keys_file):
     if not hasattr(comp.par, "Hotkey"):
         page = next((p for p in comp.customPages if p.name == "Tdmcp"), None) or comp.appendCustomPage("Tdmcp")
         hotkey = page.appendStr("Hotkey", label="Launcher hotkey")[0]
-        hotkey.default = hotkey.val = ""  # empty: alt+space on macOS, ctrl+shift+space on Windows
+        hotkey.default = hotkey.val = ""  # empty: alt+shift+k on macOS, ctrl+shift+space on Windows
 
     if comp.op("keys") is None:
         callbacks = comp.create(td.textDAT, "keys_callbacks")
@@ -136,15 +137,42 @@ def render(comp, view):
     panel.op("ui_footer").par.text = view["footer"]
 
 
-def focus(comp):
-    """Make the launcher window the key window (call a frame after opening it).
+def has_focus(panel):
+    try:
+        return bool(panel.panel.focusselect.val)
+    except Exception:
+        return False
 
-    Without this the keys keep going to the network editor behind it, where Backspace deletes the
-    selection and single letters are shortcuts. No text field takes the focus: a focused field would
-    swallow keys before the Keyboard In DAT sees them and log every keystroke into TD's undo."""
-    win = comp.op("launcher_win")
-    if win is not None and getattr(win, "isOpen", False):
-        win.setForeground()
+
+def focus(comp, frames=FOCUS_FRAMES):
+    """Give the launcher panel the keyboard; runs again each frame until the panel has it.
+
+    TD hands keys to the panel with the focus, and opening the window does not give it: on macOS
+    setForeground() returns False and changes nothing, so typing went nowhere until a click.
+    setFocus() does what the click did, and from then on the focused panel takes every key, the network
+    editor behind gets none. It is taken at once: waiting for the hotkey's modifiers to be released let
+    the first keys reach the network editor. The cost, checked live: a key pressed within about 0.1 s of
+    the hotkey, while alt/shift are still on their way up, can be dropped by TD (never sent elsewhere).
+    No text field takes the focus:
+    a focused field would swallow keys before the Keyboard In DAT sees them and log every keystroke
+    into TD's undo."""
+    import td  # only inside TouchDesigner
+
+    win, panel = comp.op("launcher_win"), comp.op("launcher")
+    if win is None or panel is None or frames <= 0:
+        return
+
+    def again():
+        td.run("import tdmcp_core.launcher.ui as u; u.focus(op(%r), %d)" % (comp.path, frames - 1), delayFrames=1)
+
+    if not getattr(win, "isOpen", False):
+        again()  # open within the same frame on the builds checked; wait in case it is not
+        return
+    if has_focus(panel):
+        return
+    win.setForeground()  # brings it forward where the OS allows; harmless where it does not
+    panel.setFocus()
+    again()  # check on the next frame, and set it again if it did not take
 
 
 def keys_file(env):

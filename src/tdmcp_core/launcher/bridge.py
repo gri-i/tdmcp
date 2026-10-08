@@ -25,8 +25,7 @@ def open_launcher(env, state, win=None):
     state["launcher"] = launcher
     ui.render(comp, launcher.view())
     win.par.winopen.pulse()
-    # the window exists only from the next frame on; then take focus away from the network editor
-    env.lookup("run")("import tdmcp_core.launcher.ui as u; u.focus(op(%r))" % comp.path, delayFrames=1)
+    ui.focus(comp)  # takes the keyboard as soon as it can, trying again for a few frames
 
 
 def handle_key(env, info, state, source="keys"):
@@ -61,6 +60,13 @@ def handle_key(env, info, state, source="keys"):
         return
     state.pop("hotkey_warning", None)
     if hotkey.matches(spec, info.key, mods):
+        clash = hotkey.conflict(spec)
+        if clash is None:
+            state.pop("hotkey_clash", None)
+        elif state.get("hotkey_clash") != clash:  # once per value, the launcher still opens
+            state["hotkey_clash"] = clash
+            _status(env, "launcher hotkey %s is also TouchDesigner's %s, which takes the keyboard; "
+                         "set another in Launcher hotkey" % (hotkey.effective(comp.par.Hotkey.eval()), clash))
         open_launcher(env, state, win)
     elif hotkey.matches(COPY_PATHS, info.key, mods) or hotkey.matches(COPY_PATHS_WIN, info.key, mods):
         _status(env, TDContext(env).copy_paths())

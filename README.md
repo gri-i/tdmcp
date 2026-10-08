@@ -66,7 +66,8 @@ The release carries its code inside (`code` COMP) and unpacks it once into `~/.t
 | `Connection refused` on 40500 | **Server active** is off, another program uses the port (change **Port**, press Connect), or the component was deleted |
 | Claude Code field says another port | press **Connect Claude Code** — it re-registers the current port |
 | "Resolution limited to max 1280x1280" | Non-Commercial licence; recipes already scale down, keep your own builds at 1280 or less |
-| Launcher does not open | check **Launcher hotkey** (empty = alt+space on macOS, ctrl+shift+space on Windows); another app may own the combination |
+| Launcher does not open | check **Launcher hotkey** (empty = alt+shift+k on macOS, ctrl+shift+space on Windows); another app may own the combination |
+| A TD dialog opens with the launcher and takes the keyboard | the hotkey is also TouchDesigner's own shortcut (alt+k is Dialogs > Key Manager); the textport says which one, pick another |
 | A shader edit broke something | `set_dat_text` with `restore` — TD's undo does not cover DAT text |
 | Tools stopped working after TouchDesigner restarted | Claude Code does not retry a server that went away: in Claude Code run `/mcp`, pick **tdmcp**, **Reconnect** (or start a new chat) |
 | `undo_last` says "stopped before …" | that step is older than tdmcp's server and may be the one that added tdmcp; undoing it from a tool call could remove the server mid-call and crash TD, so undo it in TD by hand |
@@ -94,9 +95,9 @@ It writes `release/tdmcp-<version>.tox` and `release/tdmcp.tox`; the project sta
 
 ## Launcher
 
-Open it with the hotkey or the **frog button** in TouchDesigner's top bar (next to the palette button, before "Pane Layout"). The frog shows the state: green — server on and Claude Code connected; red — Claude Code not connected or the last request failed; grey — server off. Hover it for version, port and connection. The button lives in TD's own interface, so tdmcp puts it back every time its server starts.
+Open it with the hotkey or the **frog button** in TouchDesigner's top bar (next to the palette button, before "Pane Layout"). The frog is flat pixel art in one colour, and the colour is the state: green — server on and Claude Code connected; red — Claude Code not connected or the last request failed; grey — server off. Hover it for version, port and connection. The button lives in TD's own interface, so tdmcp puts it back every time its server starts.
 
-Press the hotkey (parameter **Launcher hotkey**, default `alt+space`) anywhere in TouchDesigner: a dark window with a green accent opens in the middle of the screen. Everything works from the keyboard: ↑↓ choose, Enter run, → deeper, ← back, Backspace on an empty line goes back, Esc closes.
+Press the hotkey (parameter **Launcher hotkey**, default `alt+shift+k` on macOS, `ctrl+shift+space` on Windows) anywhere in TouchDesigner: a dark window with a green accent opens in the middle of the screen. Everything works from the keyboard: ↑↓ choose, Enter run, → deeper, ← back, Backspace on an empty line goes back, Esc closes.
 
 | Tool | What it does |
 | --- | --- |
@@ -107,7 +108,7 @@ Press the hotkey (parameter **Launcher hotkey**, default `alt+space`) anywhere i
 | Copy paths | paths of the selected operators to the clipboard, comma-separated; also cmd/ctrl+shift+C anywhere in TD (plain cmd+C stays TD's own copy) |
 | Settings | server on/off, port, local only, exec_python, hotkey (type the new value, then Enter), Connect/Disconnect Claude Code |
 
-The window and its panel exist inside the tdmcp component (`launcher`, `launcher_win`, `keys`, `keys_launcher`) and are created on demand, also in components made before this stage. A closed window does not cook. When it opens it takes the keyboard (`setForeground`), so typing never reaches the network editor behind it; the logic lives in `src/tdmcp_core/launcher/` and is tested without TD.
+The window and its panel exist inside the tdmcp component (`launcher`, `launcher_win`, `keys`, `keys_launcher`) and are created on demand, also in components made before this stage. A closed window does not cook. When it opens it takes the keyboard by itself, no click needed: its panel gets TouchDesigner's focus at once, and typing never reaches the network editor behind it (a key pressed within about 0.1 s of the hotkey may be dropped). A hotkey that is also one of TouchDesigner's menu shortcuts is reported once in the textport; the logic lives in `src/tdmcp_core/launcher/` and is tested without TD.
 
 ## Generative layer
 
