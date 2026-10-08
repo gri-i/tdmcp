@@ -69,6 +69,17 @@ def _check_clash(env, state, par_name, spec):
                                            else label + " hotkey"))
 
 
+def handle_click(env, state, button, v):
+    """A click in the launcher window: lselect selects the row, rselect lists the row's actions."""
+    launcher = state.get("launcher")
+    row = ui.row_at(v)
+    if launcher is None or row is None or not launcher.select_visible(row):
+        return
+    if button == "rselect":
+        launcher.open_actions()
+    ui.render(env.root, launcher.view())
+
+
 def handle_key(env, info, state, source="keys"):
     """info: TD's KeyboardInDATInfo (key, character, ctrl, cmd, alt, shift, state).
 

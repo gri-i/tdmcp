@@ -7,11 +7,22 @@ import time
 
 from .. import changes as change_log
 from ..tools.common import current_network, current_pane, show, undo_block, walk
+from . import assets
 from . import defaults as own_defaults
 from .hotkey import OFF, TOOLS as HOTKEY_TOOLS, effective as effective_hotkey, parse as parse_hotkey
 from .match import FAMILIES
 
 SAFE_NAME = re.compile(r"[^A-Za-z0-9_\-]+")
+
+
+def project_label(env):
+    """'NewProject.1:' in front of copied paths while several TouchDesigners run (the agent then needs to
+    know which one a path is in), else nothing."""
+    from .. import instances
+    if len(instances.known()) < 2:
+        return ""
+    name = str(getattr(env.project, "name", "") or "")
+    return (name[:-4] if name.endswith(".toe") else name) + ":"
 
 
 class TDContext:
@@ -115,8 +126,29 @@ class TDContext:
             chosen = [net.currentChild]
         if not chosen:
             return "nothing selected"
-        self.env.ui.clipboard = ", ".join(o.path for o in chosen)
+        label = project_label(self.env)
+        self.env.ui.clipboard = ", ".join(label + o.path for o in chosen)
         return "copied %d path(s): %s" % (len(chosen), ", ".join(o.name for o in chosen))
+
+    def copy_text(self, text):
+        label = project_label(self.env)
+        self.env.ui.clipboard = label + text
+        return "copied %s" % (label + text)
+
+    def open_params(self, operator):
+        if hasattr(operator, "openParameters"):
+            operator.openParameters()
+
+    def reveal(self, path):
+        import subprocess
+        try:
+            if os.name == "nt":
+                subprocess.Popen(["explorer", "/select,", os.path.normpath(path)])
+            else:
+                subprocess.Popen(["open", "-R", path])
+        except OSError as exc:
+            return "could not show %s: %s" % (os.path.basename(path), exc)
+        return "showing %s" % os.path.basename(path)
 
     # -- library -------------------------------------------------------------------------
 
@@ -139,15 +171,26 @@ class TDContext:
             return "only a COMP can be saved as .tox: select one (put a chain into a Base COMP first)"
         name = SAFE_NAME.sub("_", name).strip("_") or chosen.name
         path = os.path.join(self.library_dir(), name + ".tox")
+        with undo_block(self.env, "launcher: library files"):
+            copied, skipped = assets.collect(chosen, os.path.join(self.library_dir(), "assets"))
         if os.path.exists(path):
             self._trash(path)
         chosen.save(path)
-        return "saved %s as %s.tox" % (chosen.path, name)
+        note = ""
+        if copied:
+            note += "; %d file(s) copied to library/assets" % len(copied)
+        if skipped:
+            note += "; not copied: %s" % ", ".join("%s.%s (%s)" % (p.rsplit("/", 1)[-1], n, why)
+                                                  for p, n, why in skipped[:3])
+            print("tdmcp: files not copied into the library:\n" + "\n".join(
+                "  %s %s: %s" % row for row in skipped))
+        return "saved %s as %s.tox%s" % (chosen.path, name, note)
 
     def load_tox(self, path):
         net = self.network()
         with undo_block(self.env, "launcher insert"):
             made = net.loadTox(path)
+            assets.relink(made, os.path.join(self.library_dir(), "assets"))
         self._place([made], "tdmcp: place %s" % made.name)
         return made
 
@@ -187,6 +230,7 @@ class TDContext:
         status = par.Claudecode.eval() if hasattr(par, "Claudecode") else ""
         rows.append(("Connect", "Connect Claude Code", status))
         rows.append(("Disconnect", "Disconnect Claude Code", ""))
+        rows.append(("Reload", "Reload tdmcp", "code and the component's scripts"))
         return rows
 
     def change_setting(self, key, typed):
@@ -212,6 +256,9 @@ class TDContext:
                     return str(exc)
             getattr(par, key).val = value
             return "%s: %s" % (key, effective_hotkey(value, key))
+        if key == "Reload":
+            from .. import maintenance
+            return maintenance.reload(self.env)
         if key in ("Connect", "Disconnect") and self.link is not None:
             message = (self.link.connect(int(par.Port.eval()), repo=self.env.config.get("repo"))
                        if key == "Connect" else self.link.disconnect())

@@ -3,7 +3,9 @@
 Keys: up/down select, enter run, right go deeper, left back (in Create OP: switch family), esc close,
 backspace edits the query (on an empty query it goes back), cmd/ctrl+delete (press twice) removes a library
 item, forgets a Create OP default or clears the Changes list. Typing filters the list; in Create OP a
-query starting with '=' saves the selected operator's settings as its type's default."""
+query starting with '=' saves the selected operator's settings as its type's default. Typing on the root
+page searches everything at once (tools, operator types, operators, the library, Changes). Tab (or a
+right click on a row) lists what can be done with the selected row; Tab or left goes back."""
 
 import os
 
@@ -41,6 +43,9 @@ class Launcher:
         self.search_roots = []   # Search OP: COMPs entered with right arrow
         self.message = ""
         self.confirm = None      # library file waiting for a second delete press
+        self.saved = None        # where Tab came from: (mode, query, index, top)
+        self.actions = []        # (label, key) for the row Tab was pressed on
+        self.target = None       # (kind, object) of that row
         # Search OP looks in the network that was open when the launcher opened; the editor following
         # the results must not move the search along with it.
         self.base = ctx.network()
@@ -85,7 +90,28 @@ class Launcher:
 
     def _items_root(self):
         items = [Item(title, text, key) for key, title, text in ROOT_ITEMS]
-        return rank(items, self.query, key=lambda i: i.label) if self.query else items
+        if not self.query:
+            return items
+        found = rank(items, self.query, key=lambda i: i.label)
+        found += [Item(n, "Create OP · %s" % family_of(n), ("create_type", n))
+                  for n in rank(sorted(self.ctx.op_types()), self.query, limit=5)]
+        operators = []
+        for operator in self.ctx.walk(self.ctx.project_root()):
+            operators.append(operator)
+            if len(operators) >= 5000:
+                break
+        found += [Item(o.path, "operator · %s" % o.OPType, ("goto", o))
+                  for o in rank(operators, self.query, key=lambda o: o.name, limit=8)]
+        found += [Item(os.path.splitext(os.path.basename(f))[0], "Local · tox", ("load", f))
+                  for f in rank(self.ctx.library(), self.query,
+                                key=lambda f: os.path.splitext(os.path.basename(f))[0], limit=3)]
+        changed = [r for r in self.ctx.changes() if r.get("op") is not None]
+        found += [Item(r["path"], "Changes · %s" % r["action"], ("goto", r["op"]))
+                  for r in rank(changed, self.query, key=lambda r: r["path"].rsplit("/", 1)[-1], limit=3)]
+        return found
+
+    def _items_actions(self):
+        return [Item(label, "", key) for label, key in self.actions]
 
     def _items_create(self):
         if self.query.startswith("="):
@@ -181,6 +207,12 @@ class Launcher:
         name = (name or "").lower()
         if name in ("esc", "escape"):
             return True
+        if name == "tab":
+            if self.mode == "actions":
+                self._back()
+            else:
+                self.open_actions()
+            return False
         if name == "up":
             self._move(-1)
         elif name == "down":
@@ -214,6 +246,12 @@ class Launcher:
             self._follow()
 
     def _back(self):
+        if self.mode == "actions":
+            mode, query, index, top = self.saved
+            self.mode, self.query, self.confirm = mode, query, None
+            self.refresh()
+            self.index, self.top = min(index, max(len(self.items) - 1, 0)), top
+            return
         if self.mode == "search_op" and self.search_roots:
             self.search_roots.pop()
             self.query = ""
@@ -243,9 +281,20 @@ class Launcher:
 
     def _enter(self):
         item = self.current
+        if self.mode == "actions":
+            return self._run_action(item.value) if item is not None else False
         if self.mode == "root":
             if item is None:
                 return False
+            if isinstance(item.value, tuple):
+                kind, target = item.value
+                if kind == "create_type":
+                    self.message = self.ctx.create(target) or ""
+                elif kind == "goto":
+                    self.ctx.navigate(target)
+                elif kind == "load":
+                    self.ctx.load_tox(target)
+                return True
             if item.value == "copy_paths":
                 self.message = self.ctx.copy_paths()
                 return False
@@ -285,6 +334,98 @@ class Launcher:
             self.refresh(keep=True)
         return False
 
+    # -- actions on a row (Tab, right click) -------------------------------------------------
+
+    def select_visible(self, row):
+        """A click on the row'th visible line selects it."""
+        position = self.top + row
+        if 0 <= row < VISIBLE and position < len(self.items):
+            self.index = position
+            self._follow()
+            return True
+        return False
+
+    def _target_of(self, item):
+        """(kind, object) of a row: 'op', 'dat', 'tox' or 'type', or None."""
+        if item is None or item.value is None:
+            return None
+        value = item.value
+        if isinstance(value, tuple) and value and value[0] in ("goto", "create_type", "load"):
+            return {"goto": "op", "create_type": "type", "load": "tox"}[value[0]], value[1]
+        if self.mode == "search_code" and isinstance(value, tuple):
+            return "dat", value
+        if self.mode in ("search_op", "changes") and hasattr(value, "path"):
+            return "op", value
+        if self.mode == "local" and isinstance(value, str):
+            return "tox", value
+        if self.mode == "create" and isinstance(value, str):
+            return "type", value
+        return None
+
+    def open_actions(self):
+        target = self._target_of(self.current)
+        if target is None:
+            self.message = "nothing to do with this row"
+            return
+        kind, obj = target
+        if kind == "op":
+            actions = [("Go to", "goto"), ("Copy path", "copy"), ("Open parameters", "params")]
+        elif kind == "dat":
+            actions = [("Open the DAT", "open"), ("Go to", "goto"), ("Copy path", "copy")]
+        elif kind == "tox":
+            actions = [("Insert", "insert"), ("Show in Finder / Explorer", "reveal"), ("Delete", "delete")]
+        else:
+            actions = [("Create", "create"), ("Save the selected operator as its default", "save_default")]
+            if obj in self.ctx.default_types():
+                actions.append(("Forget its default", "forget"))
+        self.saved = (self.mode, self.query, self.index, self.top)
+        self.actions, self.target = actions, target
+        self.mode, self.query, self.index, self.top, self.confirm, self.message = "actions", "", 0, 0, None, ""
+        self.refresh()
+
+    def _run_action(self, key):
+        """Returns True when the window should close."""
+        kind, obj = self.target
+        operator = obj[0] if kind == "dat" else obj
+        if key == "goto":
+            self.ctx.navigate(operator)
+            return True
+        if key == "open":
+            self.ctx.open_dat(*obj)
+            return True
+        if key == "params":
+            self.ctx.open_params(operator)
+            return True
+        if key == "insert":
+            self.ctx.load_tox(obj)
+            return True
+        if key == "create":
+            self.message = self.ctx.create(obj) or ""
+            return True
+        if key == "delete" and self.confirm != obj:
+            self.confirm = obj
+            self.message = "press Enter again to delete %s" % os.path.basename(obj)
+            return False
+        if key == "copy":
+            message = self.ctx.copy_text(operator.path)
+        elif key == "reveal":
+            message = self.ctx.reveal(obj)
+        elif key == "delete":
+            message = self.ctx.delete_tox(obj)
+        elif key == "save_default":
+            chosen = self.ctx.selected()
+            if chosen is None or chosen.OPType != obj:
+                message = "select a %s set up the way you like first" % obj
+            else:
+                message = self.ctx.save_default(chosen)
+        elif key == "forget":
+            message = self.ctx.forget_default(obj)
+        else:
+            message = ""
+        self._back()
+        self.message = message
+        return False
+
     def _delete(self):
         """cmd/ctrl+delete, pressed twice: delete a library file, forget a default, clear Changes."""
         item = self.current
@@ -315,6 +456,10 @@ class Launcher:
     def view(self):
         """Everything the window draws: prompt, query, rows (label, detail, selected), footer."""
         title = "tdmcp" if self.mode == "root" else TITLES.get(self.mode, self.mode)
+        if self.mode == "actions" and self.target is not None:
+            kind, obj = self.target
+            name = obj[0].path if kind == "dat" else getattr(obj, "path", None) or os.path.basename(str(obj))
+            title = "Actions · " + os.path.basename(name.rstrip("/")) if "/" in name else "Actions · " + name
         if self.mode == "create":
             title += " · " + ("all" if not self.family else FAMILIES[self.family - 1])
         if self.mode == "search_op" and self.search_roots:
@@ -328,7 +473,8 @@ class Launcher:
             else:
                 rows.append(("", "", False))
         hints = {
-            "root": "↑↓ choose · Enter open · Esc close",
+            "root": "type to search everything · ↑↓ choose · Enter open · Tab actions · Esc close",
+            "actions": "↑↓ choose · Enter do it · Tab or ← back",
             "create": "pieces: a de ou · ←→ family · Enter create, click to place · = saves a default",
             "search_op": "name - type · ↑↓ the editor follows · → into a COMP · ← back",
             "search_code": "type text · ↑↓ the editor follows · Enter opens the DAT",

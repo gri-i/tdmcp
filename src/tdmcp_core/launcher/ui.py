@@ -99,6 +99,13 @@ def ensure(env, comp, keys_file):
         det = panel.op("det%d" % i)
         if det is not None and det.par.layer.eval() < 1:
             det.par.layer = 1  # draw the detail column over its row's background
+    if comp.op("mouse_launcher") is None:  # left click selects a row, right click lists its actions
+        mouse = comp.create(td.panelexecuteDAT, "mouse_launcher")
+        mouse.nodeX, mouse.nodeY = 400, -450
+        mouse.text = MOUSE_SCRIPT
+        mouse.par.panels = panel.path
+        mouse.par.panelvalue = "lselect rselect"
+        mouse.par.offtoon = True
     if comp.op("keys_launcher") is None:
         # A Keyboard In DAT with no panels hears TD's main window only; this one hears the launcher.
         keys = comp.create(td.keyboardinDAT, "keys_launcher")
@@ -121,6 +128,26 @@ def ensure(env, comp, keys_file):
         win.par.justifyoffsetto = "primarydisplay"
         win.par.justifyh = win.par.justifyv = "center"
     return win
+
+
+MOUSE_SCRIPT = '''"""tdmcp: clicks in the launcher window (made by tdmcp_core.launcher.ui)."""
+
+
+def onOffToOn(panelValue):
+    bridge = op("callbacks").module
+    import tdmcp_core.launcher.bridge as launcher_bridge
+    launcher_bridge.handle_click(bridge._env(), bridge._state, panelValue.name, panelValue.owner.panel.v)
+'''
+
+
+def row_at(v):
+    """The visible row under a click at panel height v (0 bottom .. 1 top), or None."""
+    y = v * HEIGHT
+    top = HEIGHT - QUERY_H - 2
+    if y >= top or y < FOOTER_H:
+        return None
+    row = int((top - y) // ROW_H)
+    return row if 0 <= row < VISIBLE else None
 
 
 def render(comp, view):
