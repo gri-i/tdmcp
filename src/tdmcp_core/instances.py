@@ -1,53 +1,44 @@
 """Several TouchDesigners, one Claude Code.
 
-The first TD on the base port (Port, 40500) is the hub: Claude Code is registered there. Another TD with
-tdmcp finds the base port taken and moves to the next free one (40501...); the hub sees it by asking each
-port of the span for its status. Every tool takes an optional `instance` (port, project name or build);
-the hub sends such a call on to that TD and returns its answer. Without one, the call runs on the hub.
-When the hub closes, the next TD takes the base port over: Claude Code keeps its address.
+The TD on the base port (Port, 40500) is the hub: Claude Code is registered there. Every TD with tdmcp
+writes a small file about itself into ~/.tdmcp/instances (port, project, build, process, heartbeat) and
+reads the others'. TouchDesigner's Web Server DAT shares a port it finds taken instead of failing (two TDs
+on 40500 both listen, one gets every request), so a busy port cannot be seen by binding it: when two TDs
+claim the same port, the one that started later moves to the next free port (40501...). When the hub
+closes, the next TD takes the base port over and Claude Code keeps its address.
 
-A ticker (td/ticker.py, an Execute DAT) calls tick() every couple of seconds. Network work happens in a
-worker thread (a TD answering its own status request needs its main thread free); its results are used
-on the next tick. TouchDesigner objects are only touched on the main thread."""
+Every tool takes an optional `instance` (port, project name or build); the hub sends such a call on to
+that TD over HTTP and returns its answer. Without one, the call runs on the hub. A ticker (td/ticker.py,
+an Execute DAT) calls tick() every couple of seconds."""
 
 import json
-import socket
+import os
 import sys
-import threading
 import time
 import urllib.request
 import uuid
 
 SPAN = 10                 # the base port and the nine after it
-TICK_SECONDS = 2.0
+STALE_SECONDS = 10.0      # a TD whose file was not refreshed for this long is gone
 FORWARD_TIMEOUT = 120.0
 
 STATE = sys.__dict__.setdefault("_tdmcp_instances", {})
 INSTANCE_ID = STATE.setdefault("id", uuid.uuid4().hex)  # one per TD process, survives code reloads
+STARTED = STATE.setdefault("started", time.time())
 
 
-# -- ports and status ----------------------------------------------------------------------------
-
-def port_free(port):
-    """Nobody listens on the port (checked the way the Web Server DAT binds: local and all addresses)."""
-    for host in ("127.0.0.1", "0.0.0.0"):
-        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        try:
-            sock.bind((host, port))
-        except OSError:
-            return False
-        finally:
-            sock.close()
-    return True
+def folder():
+    return os.path.join(os.path.expanduser("~"), ".tdmcp", "instances")
 
 
-def fetch_status(port, timeout=0.6):
+def pid_alive(pid):
     try:
-        with urllib.request.urlopen("http://127.0.0.1:%d/" % port, timeout=timeout) as response:
-            data = json.load(response)
-        return data if isinstance(data, dict) else None
-    except Exception:
-        return None
+        os.kill(int(pid), 0)
+        return True
+    except PermissionError:
+        return True
+    except (OSError, ValueError, TypeError):
+        return False
 
 
 def base_port(comp):
@@ -98,63 +89,93 @@ def ensure(comp, ticker_file=None, dev=False):
 
 def set_listen(comp, port):
     comp.par.Listenport = 0 if port == base_port(comp) else port
-    STATE["results"] = None  # the old picture is about the old port
 
 
-def next_free(base, current, free=port_free):
-    for port in range(base + 1, base + SPAN):
-        if port != current and free(port):
-            return port
-    return None
+def read_all(where=None, now=None, alive=pid_alive):
+    """Live TDs from the instance files, oldest start first; stale files are removed."""
+    where = where or folder()
+    now = time.time() if now is None else now
+    found = []
+    try:
+        names = os.listdir(where)
+    except OSError:
+        return found
+    for name in names:
+        if not name.endswith(".json"):
+            continue
+        path = os.path.join(where, name)
+        try:
+            with open(path, encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, ValueError):
+            continue
+        if now - float(data.get("heartbeat", 0)) > STALE_SECONDS or not alive(data.get("pid")):
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+            continue
+        found.append(data)
+    found.sort(key=lambda d: (float(d.get("started", 0)), d.get("instance", "")))
+    return found
 
 
-# -- the tick ------------------------------------------------------------------------------------
+def write_own(info, port, base, where=None, now=None):
+    where = where or folder()
+    os.makedirs(where, exist_ok=True)
+    data = dict(info, instance=INSTANCE_ID, pid=os.getpid(), port=port, base=base, started=STARTED,
+                heartbeat=time.time() if now is None else now, name="tdmcp")
+    path = os.path.join(where, INSTANCE_ID + ".json")
+    tmp = path + ".part"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(data, fh)
+    os.replace(tmp, path)
+    return data
 
-def _probe_all(base, probe):
-    STATE["results"] = {port: probe(port) for port in range(base, base + SPAN)}
-    STATE["probed"] = time.monotonic()
-    STATE["worker"] = None
+
+def remove_own(where=None):
+    try:
+        os.remove(os.path.join(where or folder(), INSTANCE_ID + ".json"))
+    except OSError:
+        pass
 
 
-def tick(comp, free=port_free, probe=fetch_status, spawn=None):
-    """One step: leave a port another TD holds, take the base port over when it frees up, look around.
-
-    Returns a message when this TD moved, else None."""
+def tick(comp, info, where=None, now=None, alive=pid_alive):
+    """One step. info: {project, td_build}. Returns a message when this TD changed port, else None."""
     base, listen = base_port(comp), listen_port(comp)
-    results = STATE.get("results")
+    others = [d for d in read_all(where, now, alive) if d.get("instance") != INSTANCE_ID]
+    taken = {int(d.get("port", 0)) for d in others}
     message = None
-    here = (results or {}).get(listen)
-    if here and here.get("instance") not in (None, INSTANCE_ID):
-        new = next_free(base, listen, free)
+    rival = next((d for d in others if int(d.get("port", 0)) == listen), None)
+    older = rival is not None and (float(rival.get("started", 0)), rival.get("instance", "")) < (STARTED, INSTANCE_ID)
+    if older:
+        new = next((p for p in range(base + 1, base + SPAN) if p not in taken), None)
         if new is not None:
             set_listen(comp, new)
-            message = "port %d belongs to %s; this TouchDesigner listens on %d" % (listen, label(here), new)
-    elif listen != base and free(base):
+            message = "port %d belongs to %s (started earlier); this TouchDesigner listens on %d" % (
+                listen, label(rival), new)
+    elif listen != base and base not in taken:
         set_listen(comp, base)
         message = "port %d is free again: this TouchDesigner is the hub now" % base
-    if message is None and STATE.get("worker") is None:
-        if spawn is None:
-            worker = threading.Thread(target=_probe_all, args=(base, probe), daemon=True)
-            STATE["worker"] = worker
-            worker.start()
-        else:
-            STATE["worker"] = "pending"
-            spawn(lambda: _probe_all(base, probe))
-    STATE["base"], STATE["listen"] = base, listen_port(comp)
+    me = write_own(info, listen_port(comp), base, where, now)
+    STATE["others"], STATE["me"], STATE["base"], STATE["listen"] = others, me, base, listen_port(comp)
     return message
 
 
 def known():
-    """TouchDesigners seen on the last look: [{port, instance, label, project, build, hub, me}]."""
+    """TouchDesigners seen on the last tick, this one included: [{port, instance, label, project, build, hub,
+    me}], by port."""
     base = STATE.get("base")
+    rows = list(STATE.get("others") or [])
+    if STATE.get("me"):
+        rows.append(STATE["me"])
     found = []
-    for port, status in sorted((STATE.get("results") or {}).items()):
-        if not status or status.get("name") != "tdmcp":
-            continue
+    for data in sorted(rows, key=lambda d: int(d.get("port", 0))):
+        port = int(data.get("port", 0))
         found.append({
-            "port": port, "instance": status.get("instance"), "label": label(status),
-            "project": status.get("project"), "build": status.get("td_build"),
-            "hub": port == base, "me": status.get("instance") == INSTANCE_ID,
+            "port": port, "instance": data.get("instance"), "label": label(data),
+            "project": data.get("project"), "build": data.get("td_build"),
+            "hub": port == base, "me": data.get("instance") == INSTANCE_ID,
         })
     return found
 

@@ -250,8 +250,10 @@ def instances_tick():
     try:
         _server()
         import tdmcp_core.instances as instances
+        import tdmcp_core.server as server_module
         before = instances.summary()
-        message = instances.tick(parent())
+        info = {"project": project.name, "td_build": server_module.parse_build(app)[0]}
+        message = instances.tick(parent(), info)
         if message:
             print("tdmcp: " + message)
         if message or instances.summary() != before:
@@ -286,6 +288,7 @@ def _env():
 
 
 def onHTTPRequest(webServerDAT, request, response):
+    _ensure_instances()
     try:
         server = _server()
         return server.handle_http(request, response, _env())

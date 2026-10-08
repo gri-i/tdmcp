@@ -1,7 +1,11 @@
 """Stage 9: several TouchDesigners, one Claude Code."""
 
 import json
+import os
+import shutil
 import sys
+import tempfile
+import time
 import unittest
 from types import SimpleNamespace as NS
 
@@ -59,24 +63,41 @@ def make_comp(port=40500, listen=0):
 
 
 class TickTests(Base):
-    def run_tick(self, comp, statuses, taken=()):
-        free = lambda port: port not in taken  # noqa: E731
-        probe = lambda port: statuses.get(port)  # noqa: E731
-        return instances.tick(comp, free=free, probe=probe, spawn=lambda job: job())
+    def setUp(self):
+        super().setUp()
+        self.where = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.where, True)
 
-    def test_second_td_moves_to_the_next_free_port(self):
+    def rival(self, port, project, build, started, instance="other", heartbeat=None):
+        data = {"instance": instance, "pid": 1, "port": port, "base": 40500, "project": project, "td_build": build,
+                "started": started, "heartbeat": time.time() if heartbeat is None else heartbeat, "name": "tdmcp"}
+        with open(os.path.join(self.where, instance + ".json"), "w") as fh:
+            json.dump(data, fh)
+
+    def tick(self, comp, project="dev_2025_32820.4.toe", build="2025.33230"):
+        return instances.tick(comp, {"project": project, "td_build": build}, where=self.where,
+                              alive=lambda pid: True)
+
+    def test_later_td_on_the_same_port_moves(self):
+        self.rival(40500, "NewProject.1.toe", "2025.32820", started=instances.STARTED - 60)
         comp = make_comp()
-        hub = status(40500, "NewProject.1.toe", "2025.32820", "other")
-        self.assertIsNone(self.run_tick(comp, {40500: hub}, taken={40500}))  # first look around
-        message = self.run_tick(comp, {40500: hub}, taken={40500})
+        message = self.tick(comp)
         self.assertIn("NewProject.1 · 2025.32820", message)
         self.assertEqual(instances.listen_port(comp), 40501)
+        with open(os.path.join(self.where, ME + ".json")) as fh:
+            self.assertEqual(json.load(fh)["port"], 40501)
+        self.assertIsNone(self.tick(comp))  # stays there
+
+    def test_earlier_td_keeps_its_port(self):
+        self.rival(40500, "NewProject.1.toe", "2025.32820", started=instances.STARTED + 60)
+        comp = make_comp()
+        self.assertIsNone(self.tick(comp))
+        self.assertEqual(instances.listen_port(comp), 40500)
 
     def test_hub_sees_the_others(self):
+        self.rival(40501, "dev.toe", "2025.33230", started=instances.STARTED + 5)
         comp = make_comp()
-        statuses = {40500: status(40500, "NewProject.1.toe", "2025.32820", ME),
-                    40501: status(40501, "dev.toe", "2025.33230", "other")}
-        self.run_tick(comp, statuses, taken={40500, 40501})
+        self.tick(comp, project="NewProject.1.toe", build="2025.32820")
         self.assertEqual([(i["port"], i["hub"], i["me"]) for i in instances.known()],
                          [(40500, True, True), (40501, False, False)])
         self.assertEqual(instances.summary(), ["TouchDesigners: 2", "hub 40500 NewProject.1 · 2025.32820 (this one)",
@@ -84,14 +105,16 @@ class TickTests(Base):
         self.assertIn("<- this one", instances.describe())
 
     def test_member_takes_over_when_the_hub_closes(self):
+        self.rival(40500, "NewProject.1.toe", "2025.32820", started=instances.STARTED - 60, heartbeat=time.time() - 60)
         comp = make_comp(listen=40501)
-        message = self.run_tick(comp, {}, taken={40501})
+        message = self.tick(comp)
         self.assertIn("hub now", message)
         self.assertEqual(instances.listen_port(comp), 40500)
+        self.assertEqual(sorted(os.listdir(self.where)), [ME + ".json"])  # the stale file is gone
 
     def test_alone(self):
         comp = make_comp()
-        self.run_tick(comp, {40500: status(40500, "a.toe", "2025.33230", ME)}, taken={40500})
+        self.tick(comp)
         self.assertEqual(instances.summary(), [])
         self.assertIn("only this TouchDesigner runs tdmcp", instances.describe())
 
@@ -159,8 +182,8 @@ class ProtocolTests(Base):
 
     def test_call_goes_to_the_named_td(self):
         instances.STATE["base"] = 40500
-        instances.STATE["results"] = {40500: status(40500, "NewProject.1.toe", "2025.32820", ME),
-                                      40501: status(40501, "dev.toe", "2025.33230", "other")}
+        instances.STATE["me"] = status(40500, "NewProject.1.toe", "2025.32820", ME)
+        instances.STATE["others"] = [status(40501, "dev.toe", "2025.33230", "other")]
         calls = []
         live = sys.modules.get("tdmcp_core.instances", instances)  # other tests may have reloaded the package
         saved = live.forward
