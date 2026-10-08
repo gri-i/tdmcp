@@ -183,6 +183,26 @@ def refresh_status():
     _frog()
 
 
+def setting_changed(par):
+    """A setting on the Tdmcp page changed: the installed tdmcp (in /ui) keeps it in ~/.tdmcp."""
+    if par.name == "Port":
+        refresh_status()
+    comp = parent()
+    if str(comp.path).startswith("/ui/"):
+        try:
+            _server()
+            import tdmcp_core.settings as settings
+            settings.save(comp)
+        except Exception:
+            print("tdmcp settings error:\n" + traceback.format_exc())
+
+
+def _defer():
+    """A tdmcp saved in the project, while the installed one runs in /ui: leave keys to that one."""
+    comp = parent()
+    return not str(comp.path).startswith("/ui/") and op("/ui/tdmcp") is not None
+
+
 def open_launcher():
     """The frog button in TD's top bar."""
     try:
@@ -195,6 +215,8 @@ def open_launcher():
 
 def handle_key(info, source="keys"):
     """Every key press in TD (from the keys DATs): the launcher hotkey, launcher keys, copy paths."""
+    if _defer():
+        return
     _ensure_instances()  # a second TD whose server never started still gets its port sorted out
     try:
         _server()

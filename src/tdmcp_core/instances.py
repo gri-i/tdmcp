@@ -209,6 +209,23 @@ def heartbeat(comp, every=2.0):
             if not STATE.get("backup_error"):
                 STATE["backup_error"] = True
                 print("tdmcp: autosave failed: %s" % exc)
+        try:
+            from . import boot, install
+            if boot.is_app_level(comp):
+                name = str(td.project.name)
+                if STATE.get("project_seen") != name:  # Windows keeps the process when another project opens
+                    STATE["project_seen"] = name
+                    quiet = boot.quiet_project_copies(td.op("/"), comp)
+                    if quiet:
+                        print("tdmcp: switched off the tdmcp saved in this project (%s)" % ", ".join(quiet))
+            else:
+                repo = sys.__dict__.get("_tdmcp_bridge", {}).get("repo") or ""
+                if repo:
+                    install.offer(comp, STATE, repo)
+        except Exception as exc:
+            if not STATE.get("install_error"):
+                STATE["install_error"] = True
+                print("tdmcp: install check failed: %s" % exc)
         if message:
             print("tdmcp: " + message)
         if message or summary() != before:

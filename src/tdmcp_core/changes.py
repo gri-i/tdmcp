@@ -97,7 +97,8 @@ def record(env, tool_name, entries):
 
 def load(env):
     """Rows oldest first: {time, action, path, type, tool}."""
-    root = env.root
+    from .boot import project_store
+    root = project_store(env.root)
     if hasattr(root, "fetch"):
         rows = root.fetch(KEY, None, search=False)
     else:  # tests: no TD storage
@@ -106,7 +107,8 @@ def load(env):
 
 
 def save(env, rows):
-    root = env.root
+    from .boot import project_store
+    root = project_store(env.root)
     if hasattr(root, "store"):
         root.store(KEY, rows)
     else:

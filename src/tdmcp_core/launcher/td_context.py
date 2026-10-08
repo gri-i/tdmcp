@@ -353,6 +353,7 @@ class TDContext:
         minutes = int(par.Autosave.eval()) if hasattr(par, "Autosave") else 10
         rows.append(("Autosave", "Autosave /project1 to Backup", "every %d min" % minutes if minutes else "off"))
         rows.append(("Libraryfolder", "Library folder", short_path(self.library_dir())))
+        rows.append(self._install_row())
         rows.append(("Reload", "Reload tdmcp", "code and the component's scripts"))
         return rows
 
@@ -368,6 +369,15 @@ class TDContext:
             return help_text.first_time()
         except OSError:
             return False
+
+    def _install_row(self):
+        from .. import boot, install
+        build = str(getattr(self.env.app, "build", "") or "")
+        if boot.is_app_level(self.comp):
+            return ("Uninstall", "Uninstall from TouchDesigner %s" % build, "Enter twice")
+        if install.entry(build) is not None:
+            return ("Installed", "Installed in TouchDesigner %s" % build, "starts with the next TD start")
+        return ("Install", "Install into TouchDesigner %s" % build, "every project, nothing in the .toe")
 
     def change_setting(self, key, typed):
         par = self.comp.par
@@ -407,6 +417,18 @@ class TDContext:
                     len(conflicts), ", ".join(conflicts[:3])) if conflicts else ""
                 return "copied %d .tox and %d asset file(s) into %s%s" % (tox, files, short_path(move[1]), note)
             return ""
+        if key == "Install":
+            from .. import install
+            return install.install_from(self.comp, self.env.config.get("repo") or "").splitlines()[0]
+        if key == "Uninstall":
+            if PENDING.get("uninstall") != self.comp.path:
+                PENDING["uninstall"] = self.comp.path
+                return "press Enter again to remove tdmcp from this TouchDesigner (TD's own ui.tox comes back)"
+            PENDING.pop("uninstall", None)
+            from .. import install
+            return install.uninstall_here()
+        if key == "Installed":
+            return "tdmcp is installed in this TouchDesigner; this project's copy is switched off at the next start"
         if key == "Reload":
             from .. import maintenance
             return maintenance.reload(self.env)

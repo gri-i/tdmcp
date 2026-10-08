@@ -14,11 +14,15 @@ LOCATIONS_KEY = "tdmcp_locations"
 # -- locations -----------------------------------------------------------------------------------
 
 def load_locations(comp):
+    from ..boot import project_store
+    comp = project_store(comp)
     rows = comp.fetch(LOCATIONS_KEY, None, search=False) if hasattr(comp, "fetch") else getattr(comp, "_locations", None)
     return [dict(r) for r in (rows or [])]
 
 
 def save_locations(comp, rows):
+    from ..boot import project_store
+    comp = project_store(comp)
     if hasattr(comp, "store"):
         comp.store(LOCATIONS_KEY, rows)
     else:

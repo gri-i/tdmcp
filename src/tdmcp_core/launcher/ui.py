@@ -71,6 +71,9 @@ def ensure(env, comp, keys_file):
         page = next((p for p in comp.customPages if p.name == "Tdmcp"), None) or comp.appendCustomPage("Tdmcp")
         made = page.appendFolder("Libraryfolder", label="Library folder (empty = default)")[0]
         made.default = made.val = ""
+    if str(comp.path).startswith("/ui/"):  # installed into TD: its settings live in ~/.tdmcp
+        from .. import settings
+        settings.apply(comp)
     wheel = comp.op("wheel")
     if wheel is None:  # alt + wheel over a parameter changes it
         wheel = comp.create(td.mouseinCHOP, "wheel")

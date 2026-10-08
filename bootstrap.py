@@ -13,6 +13,8 @@ import os
 
 DEFAULT_PORT = 40500
 EMBED_DIRS = (("src/tdmcp_core", (".py",)), ("agent", (".md",)), ("td", (".py",)), ("skills", (".md",)))
+EMBED_FILES = ("bootstrap.py",)  # an installed tdmcp builds its component with it
+WATCH = "Connect Disconnect Port Active Localonly Execpython Hotkey* Autosave Libraryfolder"  # settings.WATCH
 
 
 def _tdmcp_version(repo):
@@ -33,6 +35,9 @@ def _tdmcp_files(repo):
                     path = os.path.join(dirpath, name)
                     with open(path, encoding="utf-8") as fh:
                         files.append((os.path.relpath(path, repo).replace(os.sep, "/"), fh.read()))
+    for name in EMBED_FILES:
+        with open(os.path.join(repo, name), encoding="utf-8") as fh:
+            files.append((name, fh.read()))
     return files
 
 
@@ -106,7 +111,7 @@ def _tdmcp_bootstrap(repo, host=None, embed=False, name="tdmcp"):
         parexec.par.syncfile = True
     parexec_text.destroy()
     parexec.par.op = comp.path
-    parexec.par.pars = "Connect Disconnect Port"
+    parexec.par.pars = WATCH
     parexec.par.valuechange = parexec.par.onpulse = True
 
     ticker_text = _tdmcp_text_dat(comp, "ticker_text", repo, "td/ticker.py", embed, 600, -450)

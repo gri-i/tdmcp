@@ -8,5 +8,8 @@ def onPulse(par):
 
 
 def onValueChange(par, prev):
-    if par.name == "Port":
-        op("callbacks").module.refresh_status()
+    module = op("callbacks").module
+    if hasattr(module, "setting_changed"):
+        module.setting_changed(par)
+    elif par.name == "Port":
+        module.refresh_status()
