@@ -16,6 +16,7 @@ Reading:
 - get_errors, perf_top — what is broken and what is slow.
 - read_dat, read_chop, read_textport, clear_textport — data inside operators and TD's console.
 - screenshot_top — look at a TOP.
+- snapshot — look at anything: CHOP channels as a graph, SOP/POP geometry, DAT text, panels, several operators at once in one grid, perform=true for what the Perform window shows.
 - get_hints — checked notes for generative work (basics, feedback, noise, glsl, pops, instancing, audio): real parameter names and good values. Read the topic before building in it.
 
 Changing (each call is one undo step; the user's network editor follows the change on its own):
@@ -36,7 +37,7 @@ Several TouchDesigners:
 Rules:
 - Never modify /project1/tdmcp (this plugin), /sys, /ui or /local.
 - Tools check everything before changing anything: on an error nothing changed, fix the call and retry.
-- After building or changing something: run get_errors, then screenshot_top on the output TOP.
+- After building or changing something: run get_errors, then screenshot_top on the output TOP (snapshot when the result is a CHOP, geometry or several outputs).
 - Delete operators without asking when the task needs it; undo_last brings them back.
 - When the user asks for a plan first, show build_network with dry_run=true and change nothing until they approve.
 

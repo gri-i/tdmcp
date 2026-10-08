@@ -7,6 +7,7 @@
 - Local: saving copies the files the COMP uses into library/assets (shared, each file once) and points its parameters there; inserting relinks them on another machine.
 - Copied paths start with the project name while several TouchDesigners run.
 - Settings: Reload tdmcp — the code and the component's own scripts (callbacks, keys, parameter buttons, ticker).
+- snapshot tool: any operator as a picture (CHOP graph, rendered SOP/POP/geometry, DAT text, panels), up to 9 in one captioned grid, the Perform window.
 
 ## 1.1.0 — 2026-10-08
 

@@ -19,6 +19,7 @@ Version 1.1.0. macOS (Intel and Apple Silicon) and Windows; TouchDesigner 2025.3
 | `read_dat`, `read_chop` | DAT text or table with line numbers; CHOP channels, downsampled |
 | `read_textport`, `clear_textport` | tdmcp's copy of the console (print output and script errors) |
 | `screenshot_top` | a TOP as PNG, 512 px on the long side by default |
+| `snapshot` | any operator as a picture: a TOP's image, a CHOP's channels as a graph, a SOP's, POP's or Geometry COMP's geometry rendered from a 3/4 view, a DAT's text, a panel; several (up to 9) as one grid with numbered captions; `perform=true` adds the Perform window |
 | `get_hints` | checked notes per topic: basics, feedback, noise, glsl, pops, instancing, audio |
 | `create_op` | one operator in free space right of the network, optionally wired in (or into an existing wire) |
 | `set_pars` | values, expressions, binds, pulses, defaults, parameter groups, flags, comment; checked before anything changes |
