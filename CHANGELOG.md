@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.0 — not released yet
+## 1.2.0 — 2026-10-08
 
 - Launcher: typing on the root page searches tools, operator types, operators, the library and Changes at once.
 - Launcher: Tab or a right click lists a row's actions (go to, copy path, open parameters; insert, show in Finder, delete; create, save or forget a default); a left click selects a row.
