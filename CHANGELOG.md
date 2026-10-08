@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0 — not released yet
+## 1.1.0 — 2026-10-08
 
 - Launcher takes the keyboard as soon as it opens, no click needed; typing never reaches the network editor behind it.
 - Frog button: flat pixel art in one colour per state, a little taller than the "Pane Layout" text.
