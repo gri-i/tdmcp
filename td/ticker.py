@@ -5,7 +5,7 @@ port over when the hub closes, updates the frog's tooltip. The work is in tdmcp_
 
 
 def onFrameStart(frame):
-    if frame % 30 == 0:
+    if absTime.frame % 30 == 0:  # not the timeline's frame: that one stands still while it is paused
         try:
             import tdmcp_core.instances as instances  # on sys.path once the callbacks DAT has loaded tdmcp
         except ImportError:

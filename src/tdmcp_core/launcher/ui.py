@@ -67,10 +67,10 @@ def ensure(env, comp, keys_file):
         made = page.appendInt("Autosave", label="Autosave every (min, 0 = off)")[0]
         made.min, made.max, made.clampMin = 0, 600, True
         made.default = made.val = 10
-    if comp.op("wheel") is None:  # alt + wheel over a parameter changes it
+    wheel = comp.op("wheel")
+    if wheel is None:  # alt + wheel over a parameter changes it
         wheel = comp.create(td.mouseinCHOP, "wheel")
         wheel.nodeX, wheel.nodeY = 1000, -150
-        wheel.par.wheel = True
         if hasattr(wheel.par, "posxname"):
             wheel.par.posxname = wheel.par.posyname = ""
         watcher = comp.create(td.chopexecuteDAT, "wheel_exec")
@@ -78,6 +78,8 @@ def ensure(env, comp, keys_file):
         watcher.text = WHEEL_SCRIPT
         watcher.par.chop = wheel.name
         watcher.par.valuechange = True
+    if wheel.par.wheel.eval() != "wheel":  # the parameter is the wheel channel's name
+        wheel.par.wheel = "wheel"
     if comp.op("keys") is None:
         callbacks = comp.create(td.textDAT, "keys_callbacks")
         callbacks.nodeX, callbacks.nodeY = 200, -300
