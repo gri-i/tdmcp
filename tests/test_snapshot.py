@@ -37,6 +37,24 @@ class GridTests(unittest.TestCase):
         self.assertAlmostEqual(float(top_down[6 + 4, 6 + 4, 0]), 0.09, places=5)  # empty fourth cell
 
 
+class ChopGraphTests(unittest.TestCase):
+    def test_lines_in_their_colours(self):
+        values = np.array([np.linspace(-1, 1, 50), np.full(50, 0.5)])
+        graph = capture.chop_graph(values, 100, 60)
+        self.assertEqual(graph.shape, (60, 100, 4))
+        first, second = capture.CHANNEL_COLORS[:2]
+        colours = {tuple(np.round(px[:3], 3)) for px in graph.reshape(-1, 4)}
+        self.assertIn(tuple(np.round(first, 3)), colours)
+        self.assertIn(tuple(np.round(second, 3)), colours)
+        rising = [int(np.argmax(np.all(np.isclose(graph[:, x, :3], first), axis=1))) for x in (5, 50, 95)]
+        self.assertLess(rising[0], rising[1])
+        self.assertLess(rising[1], rising[2])  # row 0 is the bottom: a rising channel climbs
+
+    def test_flat_and_empty(self):
+        self.assertEqual(capture.chop_graph(np.array([[3.0]]), 20, 10).shape, (10, 20, 4))
+        self.assertEqual(capture.chop_graph(np.zeros((0, 0)), 20, 10).shape, (10, 20, 4))
+
+
 class SizeTests(unittest.TestCase):
     def test_viewer_size(self):
         chop = NS(isPanel=False, par=NS())
