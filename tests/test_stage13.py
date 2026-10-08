@@ -13,20 +13,9 @@ from tdmcp_core.launcher import places
 from test_launcher import Base as LauncherBase
 
 
-def top(name, optype, x=0):
-    return NS(name=name, OPType=optype, family="TOP", nodeX=x, nodeY=0, path="/project1/" + name)
 
 
 class PlacesTests(unittest.TestCase):
-    def test_output_top(self):
-        self.assertIsNone(places.output_top(NS(children=[])))
-        chain = [top("noise1", "noiseTOP", 0), top("level1", "levelTOP", 200), top("null3", "nullTOP", 400)]
-        self.assertEqual(places.output_top(NS(children=chain)).name, "null3")  # the right end
-        chain.append(top("final", "nullTOP", 100))
-        self.assertEqual(places.output_top(NS(children=chain)).name, "final")
-        chain.append(top("out1", "outTOP", -100))
-        self.assertEqual(places.output_top(NS(children=chain)).name, "out1")
-
     def test_locations_replace_by_name(self):
         rows = places.add_location([], "glass", "/project1/glass", 10.0, 20.0, 0.5)
         rows = places.add_location(rows, "glass", "/project1/glass_new", 1.0, 2.0, 1.0)
@@ -75,7 +64,6 @@ class LauncherPlacesTests(LauncherBase):
             {"name": name, "network": "/project1", "x": 0, "y": 0, "zoom": 1}) or "saved %s" % name
         self.ctx.go_location = lambda row: self.ctx.calls.append(("go", row["name"])) or ""
         self.ctx.delete_location = lambda name: self.ctx.rows.clear() or "forgot %s" % name
-        self.ctx.preview = lambda row: "/project1/glass/out1"
         self.ctx.recent = lambda: [{"path": "/p/show.toe", "exists": True, "moved": None},
                                    {"path": "/p/old.toe", "exists": False, "moved": "/q/old.toe"},
                                    {"path": "/p/gone.toe", "exists": False, "moved": None}]
@@ -86,10 +74,9 @@ class LauncherPlacesTests(LauncherBase):
     def test_locations(self):
         self.go("locations")
         self.assertEqual(self.labels(), ["glass"])
-        self.assertEqual(self.l.view()["preview"], "/project1/glass/out1")
+        self.assertNotIn("preview", self.l.view())  # no preview since 1.4
         self.type("+stage")
         self.assertEqual(self.labels(), ["save this view as stage"])
-        self.assertIsNone(self.l.view()["preview"])
         self.assertFalse(self.l.key("enter"))
         self.assertEqual(self.labels(), ["glass", "stage"])
         self.assertTrue(self.l.key("enter"))

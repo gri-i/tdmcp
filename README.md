@@ -110,7 +110,7 @@ Press the hotkey (parameter **Launcher hotkey**, default `alt+shift+k` on macOS,
 | Search OP | `name - type` in the network that was open and below; the editor follows the selection; → enters a COMP |
 | Search Code | text in every DAT of /project1; the editor follows; Enter opens the DAT |
 | Local | `.tox` library in `library/`: Enter inserts and you place it; `+name` saves the selected COMP and copies the files its file parameters use (movies, audio, images, shaders) into `library/assets` — one shared folder, a file kept once — pointing the parameters there; inserting points such parameters at this machine's `library/assets`; cmd/ctrl+delete twice moves a file to `library/.trash` |
-| Locations | views of the network editor saved by name with `+name` (network, position, zoom), kept with the project; the selected one shows its network's output TOP live; Enter goes there; cmd/ctrl+delete twice forgets it |
+| Locations | views of the network editor saved by name with `+name` (network, position, zoom), kept with the project; Enter goes there; cmd/ctrl+delete twice forgets it |
 | Recent Projects | TouchDesigner's recent files plus tdmcp's own journal; a moved file is found by name (Spotlight); Enter opens it in this TD |
 | Palette | Derivative's palette; Enter inserts, then click to place |
 | Changes | operators Claude created, changed or deleted, newest first; the editor follows, Enter goes there; deleted ones are marked gone. Kept in the component, saved with the project, until you clear it: cmd/ctrl+delete twice |

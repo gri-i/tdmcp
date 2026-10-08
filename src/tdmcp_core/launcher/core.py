@@ -643,13 +643,8 @@ class Launcher:
         }
         empty = "Claude has not changed anything yet" if self.mode == "changes" and not self.query else "nothing found"
         count = "%d of %d" % (self.index + 1, len(self.items)) if self.items else empty
-        preview = None
-        if self.mode == "locations" and self.current is not None and isinstance(self.current.value, dict):
-            finder = getattr(self.ctx, "preview", None)
-            preview = finder(self.current.value) if finder else None
         return {
             "title_family": FAMILIES[self.family - 1] if self.mode == "create" and self.family else "",
-            "preview": preview,
             "title": title,
             "query": self.query,
             "rows": rows,

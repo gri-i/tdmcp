@@ -1,8 +1,7 @@
 """Locations, Recent Projects and Palette for the launcher. Plain Python: the TD glue is in td_context.
 
 Locations are views of the network editor saved by name (network, position, zoom), kept in the tdmcp
-component's storage, so they belong to the project. Each shows its network's output TOP as a live
-preview. Recent Projects merges TouchDesigner's own list with tdmcp's journal (~/.tdmcp/recent.json,
+component's storage, so they belong to the project. Recent Projects merges TouchDesigner's own list with tdmcp's journal (~/.tdmcp/recent.json,
 written while a project is open); a file that is gone is looked for by name. Palette lists the .tox of
 Derivative's palette."""
 
@@ -16,22 +15,6 @@ LOCATIONS_KEY = "tdmcp_locations"
 
 
 # -- locations -----------------------------------------------------------------------------------
-
-def output_top(network):
-    """The TOP that stands for a network: an Out TOP, else a Null TOP named like out/final, else the
-    last TOP by position (the right end of the chain). None when there is no TOP."""
-    tops = [c for c in getattr(network, "children", []) if str(getattr(c, "family", "")) == "TOP"
-            or str(getattr(c, "OPType", "")).endswith("TOP")]
-    if not tops:
-        return None
-    outs = [t for t in tops if str(t.OPType) == "outTOP"]
-    if outs:
-        return outs[0]
-    named = [t for t in tops if str(t.OPType) == "nullTOP" and any(k in t.name.lower() for k in ("out", "final", "result"))]
-    if named:
-        return named[0]
-    return max(tops, key=lambda t: (getattr(t, "nodeX", 0), -getattr(t, "nodeY", 0)))
-
 
 def load_locations(comp):
     rows = comp.fetch(LOCATIONS_KEY, None, search=False) if hasattr(comp, "fetch") else getattr(comp, "_locations", None)

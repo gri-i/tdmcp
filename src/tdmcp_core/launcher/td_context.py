@@ -113,11 +113,6 @@ class TDContext:
         places.save_locations(self.comp, [r for r in places.load_locations(self.comp) if r["name"] != name])
         return "forgot %s" % name
 
-    def preview(self, row):
-        network = self.env.op(row["network"])
-        top = places.output_top(network) if network is not None else None
-        return top.path if top is not None else None
-
     def recent(self):
         td_list = list(getattr(self.env.app, "recentFiles", []) or [])
         rows, looked = [], 0

@@ -15,7 +15,6 @@ ROW_H = 30
 FOOTER_H = 30
 HEIGHT = QUERY_H + 2 + VISIBLE * ROW_H + FOOTER_H
 TITLE_W = 230
-PREVIEW_W, PREVIEW_H = 256, 144
 DETAIL_W = 260
 
 BG = (0.075, 0.078, 0.082)
@@ -119,18 +118,10 @@ def ensure(env, comp, keys_file):
         det = panel.op("det%d" % i)
         if det is not None and det.par.layer.eval() < 1:
             det.par.layer = 1  # draw the detail column over its row's background
-    if panel.op("ui_preview") is None:  # Locations: the selected view's output TOP, live
-        source = panel.create(td.selectTOP, "preview_src")
-        source.nodeX, source.nodeY = 800, 0
-        preview = panel.create(td.containerCOMP, "ui_preview")
-        preview.par.w, preview.par.h = PREVIEW_W, PREVIEW_H
-        preview.par.x = WIDTH - PREVIEW_W - 12
-        preview.par.y = HEIGHT - QUERY_H - 2 - PREVIEW_H - 12
-        preview.par.top = source.name
-        preview.par.topfill = "fill"
-        preview.par.display = False
-        if hasattr(preview.par, "layer"):
-            preview.par.layer = 2
+    for name in ("ui_preview", "preview_src"):  # Locations had a live preview until 1.4; gone
+        old = panel.op(name)
+        if old is not None:
+            old.destroy()
     if comp.op("mouse_launcher") is None:  # left click selects a row, right click lists its actions
         mouse = comp.create(td.panelexecuteDAT, "mouse_launcher")
         mouse.nodeX, mouse.nodeY = 400, -450
@@ -218,11 +209,6 @@ def render(comp, view):
         _rgb("fontcolor", row, text)
         _rgb("fontcolor", det, detail_color)
     panel.op("ui_footer").par.text = view["footer"]
-    preview, source = panel.op("ui_preview"), panel.op("preview_src")
-    if preview is not None and source is not None:
-        path = view.get("preview")
-        source.par.top = path or ""
-        preview.par.display = bool(path)
 
 
 def has_focus(panel):

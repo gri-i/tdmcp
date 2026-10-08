@@ -126,13 +126,11 @@ TOPICS = (
      {"ru": "Locations — закладки вида", "en": "Locations — saved views"},
      {"ru": [
          "+имя и Enter — запомнить текущий вид: сеть, положение, масштаб",
-         "↑ ↓ — живое превью выходного TOP этой сети",
          "Enter — перейти к закладке",
          "cmd/ctrl+delete дважды — забыть закладку",
          "закладки хранятся в проекте",
      ], "en": [
          "+name and Enter — save the current view: network, position, zoom",
-         "↑ ↓ — a live preview of that network's output TOP",
          "Enter — go there",
          "cmd/ctrl+delete twice — forget it",
          "saved with the project",
