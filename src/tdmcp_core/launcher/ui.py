@@ -74,8 +74,10 @@ def ensure(env, comp, keys_file):
     if str(comp.path).startswith("/ui/"):  # installed into TD: its settings live in ~/.tdmcp
         from .. import settings
         settings.apply(comp)
+    from ..trace import mark, skipped
+    mark("ui.ensure: parameters")
     wheel = comp.op("wheel")
-    if wheel is None:  # alt + wheel over a parameter changes it
+    if wheel is None and not skipped("wheel"):  # alt + wheel over a parameter changes it
         wheel = comp.create(td.mouseinCHOP, "wheel")
         wheel.nodeX, wheel.nodeY = 1000, -150
         if hasattr(wheel.par, "posxname"):
@@ -85,8 +87,9 @@ def ensure(env, comp, keys_file):
         watcher.text = WHEEL_SCRIPT
         watcher.par.chop = wheel.name
         watcher.par.valuechange = True
-    if wheel.par.wheel.eval() != "wheel":  # the parameter is the wheel channel's name
+    if wheel is not None and wheel.par.wheel.eval() != "wheel":  # the wheel channel's name
         wheel.par.wheel = "wheel"
+    mark("ui.ensure: wheel")
     if comp.op("keys") is None:
         callbacks = comp.create(td.textDAT, "keys_callbacks")
         callbacks.nodeX, callbacks.nodeY = 200, -300
@@ -104,6 +107,7 @@ def ensure(env, comp, keys_file):
 
     panel = comp.op("launcher")
     if panel is None:
+        mark("ui.ensure: keys")
         panel = comp.create(td.containerCOMP, "launcher")
         panel.nodeX, panel.nodeY = 400, -150
         panel.par.w, panel.par.h = WIDTH, HEIGHT
@@ -147,6 +151,7 @@ def ensure(env, comp, keys_file):
 
     win = comp.op("launcher_win")
     if win is None:
+        mark("ui.ensure: panel")
         win = comp.create(td.windowCOMP, "launcher_win")
         win.nodeX, win.nodeY = 600, -150
         win.par.winop = panel.path

@@ -309,15 +309,25 @@ def onServerStart(webServerDAT):
     refresh_status()
     try:  # the launcher's keys, panel and window, for components made before stage 6
         _server()
+        from tdmcp_core.trace import mark, skipped
+        mark("server start %s" % parent().path)
         import tdmcp_core.launcher.ui as launcher_ui
         env = _env()
         launcher_ui.ensure(env, parent(), launcher_ui.keys_file(env))
+        mark("launcher ui ensured")
         import tdmcp_core.launcher.toolbar as toolbar
-        toolbar.install(parent())
+        if not skipped("frog"):
+            toolbar.install(parent())
+            mark("frog installed")
     except Exception:
         print("tdmcp launcher setup error:\n" + traceback.format_exc())
     _ensure_instances()
     _frog()
+    try:
+        from tdmcp_core.trace import mark
+        mark("server start done")
+    except Exception:
+        pass
 
 
 def onServerStop(webServerDAT):

@@ -191,7 +191,10 @@ def heartbeat(comp, every=2.0):
         import td  # only inside TouchDesigner
         from .server import parse_build
         before = summary()
+        from .trace import mark
+        mark("heartbeat")
         message = tick(comp, {"project": td.project.name, "td_build": parse_build(td.app)[0]})
+        mark("heartbeat: tick")
         try:
             from .launcher import library, places
             journal = os.path.join(library.folder_of(comp), library.JOURNAL)
@@ -228,8 +231,10 @@ def heartbeat(comp, every=2.0):
                 print("tdmcp: install check failed: %s" % exc)
         if message:
             print("tdmcp: " + message)
+        mark("heartbeat: journal, backup")
         if message or summary() != before:
             refresh_frog(comp)
+            mark("heartbeat: frog")
         STATE.pop("beat_error", None)
     except Exception:
         if not STATE.get("beat_error"):  # once, not every two seconds
