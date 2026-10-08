@@ -42,7 +42,7 @@ class ContentTests(unittest.TestCase):
         found = help_text.search("корзин", "ru")
         self.assertEqual(found, [])
         found = help_text.search("trash", "en")
-        self.assertEqual([(t, i) for t, i, _ in found], [("local", 5)])
+        self.assertEqual([(t, i) for t, i, _ in found], [("local", 6)])
         self.assertEqual(help_text.search("create", "en")[0][:2], ("create", None))  # titles first
 
 
