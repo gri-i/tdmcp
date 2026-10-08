@@ -1,8 +1,9 @@
 """Launcher state machine: modes, query, items, selection, keys. No TouchDesigner imports here.
 
 Keys: up/down select, enter run, right go deeper, left back (in Create OP: switch family), esc close,
-backspace edits the query (on an empty query it goes back), cmd/ctrl+delete removes a library item
-(press twice). Typing filters the list."""
+backspace edits the query (on an empty query it goes back), cmd/ctrl+delete (press twice) removes a library
+item, forgets a Create OP default or clears the Changes list. Typing filters the list; in Create OP a
+query starting with '=' saves the selected operator's settings as its type's default."""
 
 import os
 
@@ -14,8 +15,9 @@ ROOT_ITEMS = (
     ("search_op", "Search OP", "name - type"),
     ("search_code", "Search Code", "text in DATs"),
     ("local", "Local", ".tox library"),
+    ("changes", "Changes", "what Claude changed"),
     ("copy_paths", "Copy paths", "selection → clipboard"),
-    ("settings", "Settings", "server, hotkey, Claude Code"),
+    ("settings", "Settings", "server, hotkeys, Claude Code"),
 )
 TITLES = {key: title for key, title, _ in ROOT_ITEMS}
 
@@ -75,7 +77,7 @@ class Launcher:
     def _follow(self):
         """Search modes: the network editor shows the selected result while browsing."""
         item = self.current
-        if item is not None and item.value is not None and self.mode in ("search_op", "search_code"):
+        if item is not None and item.value is not None and self.mode in ("search_op", "search_code", "changes"):
             target = item.value[0] if self.mode == "search_code" else item.value
             self.ctx.navigate(target)
 
@@ -86,10 +88,34 @@ class Launcher:
         return rank(items, self.query, key=lambda i: i.label) if self.query else items
 
     def _items_create(self):
+        if self.query.startswith("="):
+            return self._items_defaults()
         names = self.ctx.op_types()
         if self.family:
             names = [n for n in names if family_of(n) == FAMILIES[self.family - 1]]
-        return [Item(n, family_of(n), n) for n in rank(sorted(names), self.query, limit=100)]
+        saved = self.ctx.default_types()
+        return [Item(n, family_of(n) + (" · own default" if n in saved else ""), n)
+                for n in rank(sorted(names), self.query, limit=100)]
+
+    def _items_defaults(self):
+        items = []
+        chosen = self.ctx.selected()
+        if chosen is None:
+            items.append(Item("select an operator set up the way you like, then type =", "", None))
+        else:
+            items.append(Item("save %s as the default for %s" % (chosen.path, chosen.OPType), "Enter",
+                              ("save_default", chosen)))
+        for name in sorted(self.ctx.default_types()):
+            items.append(Item("forget the default for %s" % name, "Enter", ("forget_default", name)))
+        return items
+
+    def _items_changes(self):
+        rows = self.ctx.changes()
+        items = [Item(r["path"], "%s %s" % (r["action"], r["time"][11:16]) if r["op"] is not None
+                      else "%s %s · gone" % (r["action"], r["time"][11:16]), r["op"]) for r in rows]
+        if self.query:
+            items = rank(items, self.query, key=lambda i: i.label)
+        return items
 
     def _items_search_op(self):
         root = self.search_roots[-1] if self.search_roots else self.base
@@ -226,11 +252,20 @@ class Launcher:
             self.enter_mode(item.value)
             return False
         if item is None or item.value is None:
+            if self.mode == "changes" and item is not None:
+                self.message = "%s is gone (deleted or renamed)" % item.label
             return False
         if self.mode == "create":
-            self.ctx.create(item.value)
+            if isinstance(item.value, tuple):
+                action, target = item.value
+                self.message = (self.ctx.save_default(target) if action == "save_default"
+                                else self.ctx.forget_default(target))
+                self.query = ""
+                self.refresh()
+                return False
+            self.message = self.ctx.create(item.value) or ""
             return True
-        if self.mode == "search_op":
+        if self.mode in ("search_op", "changes"):
             self.ctx.navigate(item.value)
             return True
         if self.mode == "search_code":
@@ -251,15 +286,28 @@ class Launcher:
         return False
 
     def _delete(self):
+        """cmd/ctrl+delete, pressed twice: delete a library file, forget a default, clear Changes."""
         item = self.current
-        if self.mode != "local" or item is None or not isinstance(item.value, str):
+        if self.mode == "changes":
+            target, ask = "changes", "press cmd/ctrl+delete again to clear the whole Changes list"
+        elif self.mode == "create" and item is not None and isinstance(item.value, str) \
+                and item.value in self.ctx.default_types():
+            target, ask = ("forget", item.value), "press cmd/ctrl+delete again to forget the default for %s" % item.value
+        elif self.mode == "local" and item is not None and isinstance(item.value, str):
+            target, ask = item.value, "press cmd/ctrl+delete again to delete %s" % item.label
+        else:
             return
-        if self.confirm != item.value:
-            self.confirm = item.value
-            self.message = "press cmd/ctrl+delete again to delete %s" % item.label
+        if self.confirm != target:
+            self.confirm = target
+            self.message = ask
             return
-        self.message = self.ctx.delete_tox(item.value)
         self.confirm = None
+        if target == "changes":
+            self.message = self.ctx.clear_changes()
+        elif isinstance(target, tuple):
+            self.message = self.ctx.forget_default(target[1])
+        else:
+            self.message = self.ctx.delete_tox(target)
         self.refresh(keep=True)
 
     # -- what the window shows ---------------------------------------------------------
@@ -281,13 +329,15 @@ class Launcher:
                 rows.append(("", "", False))
         hints = {
             "root": "↑↓ choose · Enter open · Esc close",
-            "create": "type pieces: a de ou · ←→ family · Enter create, then click to place",
+            "create": "pieces: a de ou · ←→ family · Enter create, click to place · = saves a default",
             "search_op": "name - type · ↑↓ the editor follows · → into a COMP · ← back",
             "search_code": "type text · ↑↓ the editor follows · Enter opens the DAT",
             "local": "Enter inserts · +name saves the selection · cmd/ctrl+delete deletes",
-            "settings": "Enter toggles or runs; for port or hotkey type the value first, then Enter",
+            "changes": "↑↓ the editor follows · Enter go · cmd/ctrl+delete twice clears the list",
+            "settings": "Enter toggles or runs; port, hotkey: type the value (off, default) first, then Enter",
         }
-        count = "%d of %d" % (self.index + 1, len(self.items)) if self.items else "nothing found"
+        empty = "Claude has not changed anything yet" if self.mode == "changes" and not self.query else "nothing found"
+        count = "%d of %d" % (self.index + 1, len(self.items)) if self.items else empty
         return {
             "title": title,
             "query": self.query,

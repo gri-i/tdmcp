@@ -31,6 +31,8 @@ class FakeContext:
                     Op("/project1/fx/blur2", "blurTOP"),
                     Op("/project1/script1", "textDAT", "def run():\n    speed = 2\n    return speed\n")]
         self.pars = {"Active": True, "Port": 40500, "Hotkey": "alt+space"}
+        self.saved = {}
+        self.change_rows = []
 
     def op_types(self):
         return TYPES
@@ -52,6 +54,26 @@ class FakeContext:
 
     def create(self, name):
         self.calls.append(("create", name))
+        return ""
+
+    def default_types(self):
+        return set(self.saved)
+
+    def save_default(self, operator):
+        self.saved[operator.OPType] = operator.path
+        return "saved the default for %s" % operator.OPType
+
+    def forget_default(self, name):
+        self.saved.pop(name, None)
+        return "forgot the default for %s" % name
+
+    def changes(self):
+        return list(self.change_rows)
+
+    def clear_changes(self):
+        count = len(self.change_rows)
+        self.change_rows = []
+        return "cleared %d change(s)" % count
 
     def open_dat(self, dat, line):
         self.calls.append(("open", dat.path, line))
@@ -140,7 +162,8 @@ class RootAndCreateTests(Base):
     def test_root_lists_the_tools(self):
         view = self.l.view()
         self.assertEqual(view["title"], "tdmcp")
-        self.assertEqual(self.labels(), ["Create OP", "Search OP", "Search Code", "Local", "Copy paths", "Settings"])
+        self.assertEqual(self.labels(), ["Create OP", "Search OP", "Search Code", "Local", "Changes", "Copy paths",
+                                         "Settings"])
         self.assertTrue(view["rows"][0][2])
         self.l.key("down")
         self.assertTrue(self.l.view()["rows"][1][2])
@@ -148,10 +171,8 @@ class RootAndCreateTests(Base):
         self.assertEqual(self.l.mode, "search_op")
         self.l.key("backspace")
         self.assertEqual(self.l.mode, "root")
-        self.l.key("down")
-        self.l.key("down")
-        self.l.key("down")
-        self.l.key("down")
+        for _ in range(5):
+            self.l.key("down")
         self.l.key("enter")
         self.assertEqual(self.l.view()["footer"], "copied 1 path(s): fx")
         self.assertTrue(self.l.key("esc"))
@@ -337,7 +358,7 @@ class HotkeyWarningTests(unittest.TestCase):
         opened = []
         saved = ui.ensure, ui.keys_file, bridge.open_launcher, hk.conflict
         ui.ensure, ui.keys_file = (lambda *a: NS(isOpen=False)), (lambda env: "")
-        bridge.open_launcher = lambda env, state, win=None: opened.append(1)
+        bridge.open_launcher = lambda env, state, win=None, mode="root": opened.append(mode)
         hk.conflict = lambda spec, windows=False: saved[3](spec, windows=False)
         try:
             state, out = {}, io.StringIO()

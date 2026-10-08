@@ -105,6 +105,25 @@ def image_result(png_b64, caption=None):
     return {"content": content, "isError": False}
 
 
+def _watch(tool, env):
+    """Snapshot before a write tool, for the launcher's Changes list; never stops the call."""
+    if tool.read_only:
+        return None
+    try:
+        from . import changes
+        return changes.before(env, tool.name)
+    except Exception:
+        return None
+
+
+def _record(tool, env, args, watched):
+    try:
+        from . import changes
+        changes.after(env, tool.name, args, watched)
+    except Exception:
+        pass
+
+
 class Registry:
     def __init__(self):
         self._tools = {}
@@ -135,10 +154,13 @@ class Registry:
         status = "ok"
         try:
             clean = validate(tool, args)
+            watched = _watch(tool, env)
             out = tool.handler(env, **clean)
             result = out if isinstance(out, dict) and "content" in out else text_result(str(out))
             if result.get("isError"):
                 status = "error"
+            elif watched is not None:
+                _record(tool, env, clean, watched)
             return result
         except ToolError as exc:
             status = "error"

@@ -3,9 +3,23 @@
 import os
 
 MODIFIERS = ("ctrl", "cmd", "alt", "shift")
-# macOS: alt plus a letter is mostly TD's Dialogs menu, so a second modifier. Windows: Alt+Space opens the
-# window menu.
-DEFAULT = "ctrl+shift+space" if os.name == "nt" else "alt+shift+k"
+OFF = "off"
+ALIASES = {"option": "alt", "opt": "alt", "command": "cmd", "control": "ctrl", "esc": "escape",
+           "return": "enter", "del": "delete"}
+
+# The launcher and the tools with a hotkey of their own: (parameter, launcher mode, label, macOS default,
+# Windows default). An empty parameter means the default, "off" means no hotkey. macOS: alt plus a letter
+# is mostly TD's Dialogs menu, so a second modifier. Windows: Alt+Space opens the window menu, and TD's
+# own Windows shortcuts are not checked yet, so the tools start without one there.
+TOOLS = (
+    ("Hotkey", "root", "Launcher", "alt+shift+k", "ctrl+shift+space"),
+    ("Hotkeycreate", "create", "Create OP", "alt+shift+n", OFF),
+    ("Hotkeysearchop", "search_op", "Search OP", "alt+shift+f", OFF),
+    ("Hotkeysearchcode", "search_code", "Search Code", "alt+shift+g", OFF),
+    ("Hotkeylocal", "local", "Local", "alt+shift+l", OFF),
+    ("Hotkeychanges", "changes", "Changes", OFF, OFF),
+)
+PARS = {par: (mode, label, mac, win) for par, mode, label, mac, win in TOOLS}
 
 # TouchDesigner's own menu shortcuts (macOS menus of 2025 builds; cmd is ctrl on Windows). A launcher
 # hotkey on one of them also runs the menu item: alt+k opened the Key Manager over the launcher, and the
@@ -23,11 +37,24 @@ TD_SHORTCUTS = {
 }
 
 
-def effective(text):
-    """The hotkey a parameter value stands for: empty means the platform default."""
-    return (text or "").strip() or DEFAULT
-ALIASES = {"option": "alt", "opt": "alt", "command": "cmd", "control": "ctrl", "esc": "escape",
-           "return": "enter", "del": "delete"}
+def default_for(par="Hotkey", windows=None):
+    windows = (os.name == "nt") if windows is None else windows
+    _mode, _label, mac, win = PARS[par]
+    return win if windows else mac
+
+
+DEFAULT = default_for("Hotkey")
+
+
+def effective(text, par="Hotkey"):
+    """The hotkey a parameter value stands for: empty means the default, 'off' none."""
+    return (text or "").strip().lower() or default_for(par)
+
+
+def spec_for(text, par="Hotkey"):
+    """Parsed hotkey of a parameter value, or None when it is off. Raises ValueError for nonsense."""
+    value = effective(text, par)
+    return None if value == OFF else parse(value)
 
 
 def parse(text):
@@ -60,6 +87,8 @@ def conflict(spec, windows=None):
 
 
 def matches(spec, key, mods):
+    if spec is None:
+        return False
     want_key, want_mods = spec
     key = ALIASES.get((key or "").lower(), (key or "").lower())
     return key == want_key and mods == want_mods

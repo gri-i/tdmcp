@@ -5,6 +5,7 @@ Dark background, green accent."""
 
 import os
 
+from . import hotkey as hotkeys
 from .core import VISIBLE
 
 WIDTH = 720
@@ -54,10 +55,11 @@ def ensure(env, comp, keys_file):
     """Create whatever is missing: Hotkey parameter, Keyboard In DAT, panel, window. Returns the window."""
     import td  # only inside TouchDesigner
 
-    if not hasattr(comp.par, "Hotkey"):
-        page = next((p for p in comp.customPages if p.name == "Tdmcp"), None) or comp.appendCustomPage("Tdmcp")
-        hotkey = page.appendStr("Hotkey", label="Launcher hotkey")[0]
-        hotkey.default = hotkey.val = ""  # empty: alt+shift+k on macOS, ctrl+shift+space on Windows
+    for name, _mode, label, _mac, _win in hotkeys.TOOLS:
+        if not hasattr(comp.par, name):  # empty: the default (alt+shift+k... on macOS); off: none
+            page = next((p for p in comp.customPages if p.name == "Tdmcp"), None) or comp.appendCustomPage("Tdmcp")
+            made = page.appendStr(name, label="%s hotkey" % label)[0]
+            made.default = made.val = ""
 
     if comp.op("keys") is None:
         callbacks = comp.create(td.textDAT, "keys_callbacks")

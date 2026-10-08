@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.0 — not released yet
+
+- Launcher takes the keyboard as soon as it opens, no click needed; typing never reaches the network editor behind it.
+- Frog button: flat pixel art in one colour per state, a little taller than the "Pane Layout" text.
+- Default launcher hotkey on macOS: alt+shift+k. A hotkey that is also one of TD's menu shortcuts (alt+k is the Key Manager) is reported once.
+- Hotkeys per tool: Create OP, Search OP, Search Code, Local, Changes (parameters on the Tdmcp page; `off` turns one off).
+- Create OP: own defaults per type with `=`, kept in ~/.tdmcp/defaults for every project.
+- Changes: what the agent created, changed or deleted, recorded by the server for every write tool, kept with the project until cleared.
+
 ## 1.0.1 — 2026-10-06
 
 - Frog button in TD's top bar, right before "Pane Layout": click opens the launcher; green — server on and Claude Code connected, red — not connected or the last request failed, grey — server off; tooltip with version, port and connection.

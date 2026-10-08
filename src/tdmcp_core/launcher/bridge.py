@@ -17,15 +17,56 @@ def _status(env, message):
         pass
 
 
-def open_launcher(env, state, win=None):
-    """Open the launcher at its root page (the hotkey, the frog button in TD's top bar)."""
+def open_launcher(env, state, win=None, mode="root"):
+    """Open the launcher at its root page (the hotkey, the frog button in TD's top bar) or at one tool."""
     comp = env.root
     win = win or ui.ensure(env, comp, ui.keys_file(env))
     launcher = Launcher(TDContext(env, claude_link))
+    if mode != "root":
+        launcher.enter_mode(mode)
     state["launcher"] = launcher
     ui.render(comp, launcher.view())
     win.par.winopen.pulse()
     ui.focus(comp)  # takes the keyboard as soon as it can, trying again for a few frames
+
+
+def _warn_once(env, state, key, message):
+    if state.get(key) != message:
+        state[key] = message
+        _status(env, message)
+
+
+def hotkeys(env, state):
+    """[(parameter, mode, parsed hotkey)] of the launcher and its tools that are on; wrong values warn once."""
+    comp = env.root
+    found = []
+    for par_name, mode, label, _mac, _win in hotkey.TOOLS:
+        par = getattr(comp.par, par_name, None)
+        text = par.eval() if par is not None else ""
+        warning = "hotkey_warning" if par_name == "Hotkey" else "hotkey_warning_" + par_name
+        try:
+            spec = hotkey.spec_for(text, par_name)
+        except ValueError as exc:
+            _warn_once(env, state, warning, "%s hotkey: %s" % (label.lower(), exc))
+            continue
+        state.pop(warning, None)
+        if spec is not None:
+            found.append((par_name, mode, spec))
+    return found
+
+
+def _check_clash(env, state, par_name, spec):
+    clash = hotkey.conflict(spec)
+    key = "hotkey_clash" if par_name == "Hotkey" else "hotkey_clash_" + par_name
+    if clash is None:
+        state.pop(key, None)
+        return
+    label = hotkey.PARS[par_name][1]
+    par = getattr(env.root.par, par_name, None)
+    value = hotkey.effective(par.eval() if par is not None else "", par_name)
+    _warn_once(env, state, key, "%s hotkey %s is also TouchDesigner's %s, which takes the keyboard; set another "
+                                "in %s" % (label.lower(), value, clash, "Launcher hotkey" if par_name == "Hotkey"
+                                           else label + " hotkey"))
 
 
 def handle_key(env, info, state, source="keys"):
@@ -41,6 +82,15 @@ def handle_key(env, info, state, source="keys"):
     if is_open and launcher is not None:
         if source != "keys_launcher":
             return  # the main window still has the keyboard; its keys are not meant for the launcher
+        if mods:  # a tool's hotkey while the launcher is open switches to that tool
+            for par_name, mode, spec in hotkeys(env, state):
+                if hotkey.matches(spec, info.key, mods):
+                    if mode == "root":
+                        launcher.open()
+                    else:
+                        launcher.enter_mode(mode)
+                    ui.render(comp, launcher.view())
+                    return
         close = launcher.key(info.key, getattr(info, "character", ""), ctrl=info.ctrl,
                              cmd=getattr(info, "cmd", False), alt=info.alt, shift=info.shift)
         if close:
@@ -50,23 +100,10 @@ def handle_key(env, info, state, source="keys"):
             ui.render(comp, launcher.view())
         return
 
-    try:
-        spec = hotkey.parse(hotkey.effective(comp.par.Hotkey.eval()))
-    except ValueError as exc:
-        message = "launcher hotkey: %s" % exc
-        if state.get("hotkey_warning") != message:  # once per wrong value, not on every key press
-            state["hotkey_warning"] = message
-            _status(env, message)
-        return
-    state.pop("hotkey_warning", None)
-    if hotkey.matches(spec, info.key, mods):
-        clash = hotkey.conflict(spec)
-        if clash is None:
-            state.pop("hotkey_clash", None)
-        elif state.get("hotkey_clash") != clash:  # once per value, the launcher still opens
-            state["hotkey_clash"] = clash
-            _status(env, "launcher hotkey %s is also TouchDesigner's %s, which takes the keyboard; "
-                         "set another in Launcher hotkey" % (hotkey.effective(comp.par.Hotkey.eval()), clash))
-        open_launcher(env, state, win)
-    elif hotkey.matches(COPY_PATHS, info.key, mods) or hotkey.matches(COPY_PATHS_WIN, info.key, mods):
+    for par_name, mode, spec in hotkeys(env, state):
+        if hotkey.matches(spec, info.key, mods):
+            _check_clash(env, state, par_name, spec)  # once per value; the launcher still opens
+            open_launcher(env, state, win, mode)
+            return
+    if hotkey.matches(COPY_PATHS, info.key, mods) or hotkey.matches(COPY_PATHS_WIN, info.key, mods):
         _status(env, TDContext(env).copy_paths())

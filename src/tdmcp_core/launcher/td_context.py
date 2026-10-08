@@ -5,8 +5,10 @@ import re
 import shutil
 import time
 
+from .. import changes as change_log
 from ..tools.common import current_network, current_pane, show, undo_block, walk
-from .hotkey import effective as effective_hotkey, parse as parse_hotkey
+from . import defaults as own_defaults
+from .hotkey import OFF, TOOLS as HOTKEY_TOOLS, effective as effective_hotkey, parse as parse_hotkey
 from .match import FAMILIES
 
 SAFE_NAME = re.compile(r"[^A-Za-z0-9_\-]+")
@@ -55,11 +57,51 @@ class TDContext:
             pane.placeOPs(operators, undoName=undo_name)  # the user clicks where it goes, as in TD's own menu
 
     def create(self, type_name):
+        """A new operator, with the type's own default when one is saved; returns a note or ''."""
         net = self.network()
+        saved = own_defaults.load(type_name)
+        failed = []
         with undo_block(self.env, "launcher create"):
             made = net.create(self.env.optype(type_name))
+            if saved:
+                failed = own_defaults.apply(self.env, made, saved)
         self._place([made], "tdmcp: place %s" % made.name)
-        return made
+        if failed:
+            note = "%s: own default, not applied: %s" % (made.name, ", ".join(failed))
+            print("tdmcp: " + note)
+            return note
+        return ""
+
+    # -- own defaults (Create OP, '=') ------------------------------------------------------
+
+    def default_types(self):
+        return own_defaults.saved_types()
+
+    def save_default(self, operator):
+        data = own_defaults.save(operator)
+        return "saved the default for %s from %s: %d parameter(s), flags %s" % (
+            data["type"], operator.path, len(data["pars"]),
+            ", ".join("%s %s" % (k, "on" if v else "off") for k, v in data["flags"].items()) or "-")
+
+    def forget_default(self, type_name):
+        if own_defaults.forget(type_name):
+            return "forgot the default for %s: new ones are TouchDesigner's own again" % type_name
+        return "no default saved for %s" % type_name
+
+    # -- changes made by the agent -----------------------------------------------------------
+
+    def changes(self):
+        """Newest first: {path, action, time, type, tool, op (None when it is gone)}."""
+        rows = []
+        for row in reversed(change_log.load(self.env)):
+            operator = self.env.op(row["path"])
+            row["op"] = operator if operator is not None and row["action"] != "deleted" else None
+            rows.append(row)
+        return rows
+
+    def clear_changes(self):
+        count = change_log.clear(self.env)
+        return "cleared %d change(s)" % count
 
     def open_dat(self, dat, line=None):
         self.navigate(dat)
@@ -131,8 +173,10 @@ class TDContext:
             ("Port", "Port", str(par.Port.eval())),
             ("Localonly", "Only this computer can connect", onoff(par.Localonly)),
             ("Execpython", "Allow exec_python", onoff(par.Execpython)),
-            ("Hotkey", "Launcher hotkey", effective_hotkey(par.Hotkey.eval() if hasattr(par, "Hotkey") else "")),
         ]
+        for name, _mode, label, _mac, _win in HOTKEY_TOOLS:
+            value = getattr(par, name).eval() if hasattr(par, name) else ""
+            rows.append((name, "%s hotkey" % label, effective_hotkey(value, name)))
         status = par.Claudecode.eval() if hasattr(par, "Claudecode") else ""
         rows.append(("Connect", "Connect Claude Code", status))
         rows.append(("Disconnect", "Disconnect Claude Code", ""))
@@ -150,13 +194,17 @@ class TDContext:
                 return "type a port number 1024..65535, then Enter"
             par.Port.val = int(typed)
             return "port %s" % typed
-        if key == "Hotkey":
-            try:
-                parse_hotkey(typed)
-            except ValueError as exc:
-                return str(exc)
-            par.Hotkey.val = typed.lower().replace(" ", "")
-            return "hotkey %s" % par.Hotkey.eval()
+        if key.startswith("Hotkey") and hasattr(par, key):
+            value = typed.lower().replace(" ", "")
+            if value == "default":
+                value = ""
+            elif value != OFF:
+                try:
+                    parse_hotkey(value)
+                except ValueError as exc:
+                    return str(exc)
+            getattr(par, key).val = value
+            return "%s: %s" % (key, effective_hotkey(value, key))
         if key in ("Connect", "Disconnect") and self.link is not None:
             message = (self.link.connect(int(par.Port.eval()), repo=self.env.config.get("repo"))
                        if key == "Connect" else self.link.disconnect())
