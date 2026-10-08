@@ -24,9 +24,10 @@ NODE_WORDS = {"node", "nodes", "op", "ops", "operator", "operators", "family", "
 
 MIN_BRIGHT = 0.45      # COMP is nearly black in TD's theme: lift dark colours so the row still shows
 
-ROW_MIX = 0.32         # how much of the family colour a row gets
-SELECTED_MIX = 0.72    # and the selected row
-TITLE_MIX = 0.55       # the title while Create OP shows one family
+SATURATION = 1.35      # TD's theme colours are muted; rows get them richer
+ROW_MIX = 0.62         # how much of the family colour a row gets
+SELECTED_LIGHTEN = 0.18  # the selected row: the full colour, a little lighter
+TITLE_MIX = 0.85       # the title while Create OP shows one family
 
 _cache = {}
 
@@ -83,6 +84,13 @@ def sources():
     return dict(_cache.get("names") or {})
 
 
+def saturate(color, factor=SATURATION):
+    """The same hue and brightness, further from grey."""
+    import colorsys
+    h, s, v = colorsys.rgb_to_hsv(*color)
+    return tuple(round(c, 4) for c in colorsys.hsv_to_rgb(h, min(1.0, s * factor), v))
+
+
 def visible(color):
     """A dark colour lifted (same hue) until its brightest channel reaches MIN_BRIGHT."""
     top = max(color)
@@ -99,14 +107,14 @@ def row(family, selected, colors=None):
     base = colors.get(family)
     if base is None:
         return None
-    base = visible(base)
+    base = saturate(visible(base))
     if selected:
-        return mix(BG, base, SELECTED_MIX), (1.0, 1.0, 1.0), (0.95, 0.95, 0.95)
-    return mix(BG, base, ROW_MIX), (0.9, 0.91, 0.92), mix((0.62, 0.64, 0.66), base, 0.35)
+        return mix(base, (1.0, 1.0, 1.0), SELECTED_LIGHTEN), (1.0, 1.0, 1.0), (1.0, 1.0, 1.0)
+    return mix(BG, base, ROW_MIX), (0.95, 0.96, 0.97), mix((0.85, 0.86, 0.87), base, 0.25)
 
 
 def title(family, colors=None):
     """Title background for Create OP filtered to one family, or None."""
     colors = colors or palette()
     base = colors.get(family)
-    return None if base is None else mix(FIELD_BG, visible(base), TITLE_MIX)
+    return None if base is None else mix(FIELD_BG, saturate(visible(base)), TITLE_MIX)

@@ -35,7 +35,9 @@ class PaletteTests(unittest.TestCase):
         bright, white, _ = colors.row("TOP", True, palette)
         self.assertGreater(sum(bright), sum(plain))     # the selected row is brighter
         self.assertEqual(white, (1.0, 1.0, 1.0))
-        self.assertLess(max(plain), 0.35)                # dark enough for white text
+        self.assertLess(max(plain), 0.6)                 # dark enough for white text
+        r, g, b = colors.saturate((0.41, 0.36, 0.575))
+        self.assertGreater(b - g, 0.575 - 0.36)          # richer than TD's muted violet
         self.assertIsNone(colors.title("", palette))
         self.assertIsNotNone(colors.title("SOP", palette))
 
