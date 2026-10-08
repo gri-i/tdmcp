@@ -241,30 +241,6 @@ def _ensure_instances():
         print("tdmcp instances setup error:\n" + traceback.format_exc())
 
 
-def instances_tick():
-    """Called by the ticker every 30 frames; does its work every couple of seconds."""
-    now = time.monotonic()
-    if now - _state.get("tick", 0.0) < 2.0:
-        return
-    _state["tick"] = now
-    try:
-        _server()
-        import tdmcp_core.instances as instances
-        import tdmcp_core.server as server_module
-        before = instances.summary()
-        info = {"project": project.name, "td_build": server_module.parse_build(app)[0]}
-        message = instances.tick(parent(), info)
-        if message:
-            print("tdmcp: " + message)
-        if message or instances.summary() != before:
-            _frog()
-        _state.pop("tick_error", None)
-    except Exception:
-        if not _state.get("tick_error"):  # once, not every two seconds
-            _state["tick_error"] = True
-            print("tdmcp instances error:\n" + traceback.format_exc())
-
-
 def _env():
     import tdmcp_core.env as env_module
     import tdmcp_core.instances as instances

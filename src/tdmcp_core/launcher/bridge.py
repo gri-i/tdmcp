@@ -74,6 +74,8 @@ def handle_key(env, info, state, source="keys"):
 
     source: "keys" (TD's main window) or "keys_launcher" (the launcher window)."""
     comp = env.root
+    from .. import instances
+    instances.ensure_once(env)  # a second TD whose server shares a port still gets its own sorted out
     win = ui.ensure(env, comp, ui.keys_file(env))
     mods = hotkey.pressed_mods(ctrl=info.ctrl, cmd=getattr(info, "cmd", False), alt=info.alt, shift=info.shift)
     launcher = state.get("launcher")

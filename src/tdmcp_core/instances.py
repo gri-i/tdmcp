@@ -162,6 +162,59 @@ def tick(comp, info, where=None, now=None, alive=pid_alive):
     return message
 
 
+def ensure_once(env):
+    """ensure() from the package itself (an HTTP request, a key press): components whose callbacks DAT
+    predates stage 9 never call it. Once per component and TD process."""
+    comp = getattr(env, "root", None)
+    config = getattr(env, "config", None) or {}
+    if comp is None or "repo" not in config:  # not inside a real component (tests, fakes)
+        return
+    key = "ensured:%s" % getattr(comp, "path", id(comp))
+    if STATE.get(key):
+        return
+    STATE[key] = True
+    repo = config.get("repo") or ""
+    try:
+        ensure(comp, os.path.join(repo, "td", "ticker.py") if repo else None, dev=bool(config.get("dev")))
+    except Exception as exc:
+        print("tdmcp: instances setup failed: %s" % exc)
+
+
+def heartbeat(comp, every=2.0):
+    """What the ticker calls: tick() every couple of seconds, the frog's tooltip when the picture changes.
+    Needs only TouchDesigner's td module, not the callbacks DAT."""
+    now = time.monotonic()
+    if now - STATE.get("beat", 0.0) < every:
+        return
+    STATE["beat"] = now
+    try:
+        import td  # only inside TouchDesigner
+        from .server import parse_build
+        before = summary()
+        message = tick(comp, {"project": td.project.name, "td_build": parse_build(td.app)[0]})
+        if message:
+            print("tdmcp: " + message)
+        if message or summary() != before:
+            refresh_frog(comp)
+        STATE.pop("beat_error", None)
+    except Exception:
+        if not STATE.get("beat_error"):  # once, not every two seconds
+            import traceback
+            STATE["beat_error"] = True
+            print("tdmcp instances error:\n" + traceback.format_exc())
+
+
+def refresh_frog(comp):
+    from . import VERSION
+    from .launcher import toolbar
+    par = comp.par
+    state, tip = toolbar.status(
+        bool(par.Active.eval()) if hasattr(par, "Active") else True,
+        par.Claudecode.eval() if hasattr(par, "Claudecode") else "",
+        VERSION, listen_port(comp), False, extra=summary())
+    toolbar.update(state, tip)
+
+
 def known():
     """TouchDesigners seen on the last tick, this one included: [{port, instance, label, project, build, hub,
     me}], by port."""

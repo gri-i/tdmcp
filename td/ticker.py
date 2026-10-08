@@ -1,10 +1,14 @@
 """tdmcp: Execute DAT, synced to td/ticker.py (embedded in a release).
 
-Every 30 frames it lets tdmcp look at the other TouchDesigners: leave a port another TD holds, take the
-base port over when the hub closes, update the frog's tooltip. The work is in the callbacks DAT."""
+Every 30 frames tdmcp looks at the other TouchDesigners: leaves a port another TD holds, takes the base
+port over when the hub closes, updates the frog's tooltip. The work is in tdmcp_core.instances."""
 
 
 def onFrameStart(frame):
     if frame % 30 == 0:
-        op("callbacks").module.instances_tick()
+        try:
+            import tdmcp_core.instances as instances  # on sys.path once the callbacks DAT has loaded tdmcp
+        except ImportError:
+            return
+        instances.heartbeat(parent())
     return
