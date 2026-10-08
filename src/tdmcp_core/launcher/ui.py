@@ -5,6 +5,7 @@ Dark background, green accent."""
 
 import os
 
+from . import colors as family_colors
 from . import hotkey as hotkeys
 from .core import VISIBLE
 
@@ -196,15 +197,26 @@ def render(comp, view):
     panel = comp.op("launcher")
     if panel is None:
         return
-    panel.op("ui_title").par.text = view["title"]
+    title = panel.op("ui_title")
+    title.par.text = view["title"]
+    tinted = family_colors.title(view.get("title_family") or "")
+    _rgb("bgcolor", title, tinted or FIELD_BG)
+    _rgb("fontcolor", title, TEXT if tinted else ACCENT)
     panel.op("ui_query").par.text = view["query"] + "▏"
-    for i, (label, detail, selected) in enumerate(view["rows"]):
+    for i, (label, detail, selected, *rest) in enumerate(view["rows"]):
         row, det = panel.op("row%d" % i), panel.op("det%d" % i)
         row.par.text = label
         det.par.text = detail
-        _rgb("bgcolor", row, SELECTED_BG if selected else BG)
-        _rgb("fontcolor", row, SELECTED_TEXT if selected else TEXT)
-        _rgb("fontcolor", det, ACCENT if selected else DIM)
+        shade = family_colors.row(rest[0] if rest else "", selected)
+        if shade is not None:  # an operator: its family's colour, as in TD's OP menu
+            background, text, detail_color = shade
+        else:
+            background = SELECTED_BG if selected else BG
+            text = SELECTED_TEXT if selected else TEXT
+            detail_color = ACCENT if selected else DIM
+        _rgb("bgcolor", row, background)
+        _rgb("fontcolor", row, text)
+        _rgb("fontcolor", det, detail_color)
     panel.op("ui_footer").par.text = view["footer"]
     preview, source = panel.op("ui_preview"), panel.op("preview_src")
     if preview is not None and source is not None:

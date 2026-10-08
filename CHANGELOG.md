@@ -2,6 +2,7 @@
 
 ## 1.4.0 — not released yet
 
+- Launcher: operators are drawn in their family's colour, as in TD's OP menu (Create OP, Search OP, Search Code, Changes, the root search); the selected row brighter; Create OP's title takes the colour of the family filter. Colours come from TD's own theme (`ui.colors`) where it names them.
 - Launcher help: Settings → Help lists cheat sheets for every tool, `?` on an empty line opens the one for the tool at hand, typing searches the help, Help language switches Russian / English. The very first opening of the launcher shows "Getting started" once.
 
 ## 1.3.0 — 2026-10-08

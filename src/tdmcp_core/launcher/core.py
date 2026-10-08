@@ -587,6 +587,24 @@ class Launcher:
 
     # -- what the window shows ---------------------------------------------------------
 
+    def _family(self, item):
+        """The operator family a row stands for (its colour), or '' for rows that are not operators."""
+        value = item.value
+        if isinstance(value, tuple) and len(value) == 2:
+            kind, target = value
+            if kind in ("create_type", "forget_default") and isinstance(target, str):
+                return family_of(target)
+            if kind in ("goto", "save_default") and hasattr(target, "OPType"):
+                return family_of(target.OPType)
+            if self.mode == "search_code" and hasattr(kind, "OPType"):
+                return family_of(kind.OPType)
+            return ""
+        if self.mode == "create" and isinstance(value, str):
+            return family_of(value)
+        if self.mode in ("search_op", "changes") and hasattr(value, "OPType"):
+            return family_of(value.OPType)
+        return ""
+
     def view(self):
         """Everything the window draws: prompt, query, rows (label, detail, selected), footer."""
         title = "tdmcp" if self.mode == "root" else TITLES.get(self.mode, self.mode)
@@ -605,9 +623,9 @@ class Launcher:
             position = self.top + offset
             if position < len(self.items):
                 item = self.items[position]
-                rows.append((item.label, item.detail, position == self.index))
+                rows.append((item.label, item.detail, position == self.index, self._family(item)))
             else:
-                rows.append(("", "", False))
+                rows.append(("", "", False, ""))
         hints = {
             "root": "type to search everything · ↑↓ choose · Enter open · Tab actions · ? help · Esc close",
             "help": "type to search the help · Enter open · ← back · Esc close",
@@ -630,6 +648,7 @@ class Launcher:
             finder = getattr(self.ctx, "preview", None)
             preview = finder(self.current.value) if finder else None
         return {
+            "title_family": FAMILIES[self.family - 1] if self.mode == "create" and self.family else "",
             "preview": preview,
             "title": title,
             "query": self.query,
