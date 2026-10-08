@@ -7,7 +7,7 @@ import time
 
 from .. import changes as change_log
 from ..tools.common import current_network, current_pane, show, undo_block, walk
-from . import assets
+from . import assets, places
 from . import defaults as own_defaults
 from .hotkey import OFF, TOOLS as HOTKEY_TOOLS, effective as effective_hotkey, parse as parse_hotkey
 from .match import FAMILIES
@@ -31,6 +31,7 @@ class TDContext:
         self.comp = env.root
         self.link = link  # tdmcp_core.claude_link, for Connect / Disconnect in Settings
         self._types = None
+        self._palette = None
 
     # -- operators ---------------------------------------------------------------------
 
@@ -82,6 +83,69 @@ class TDContext:
             print("tdmcp: " + note)
             return note
         return ""
+
+    # -- locations, recent projects, palette -------------------------------------------------
+
+    def locations(self):
+        return places.load_locations(self.comp)
+
+    def save_location(self, name):
+        pane = current_pane(self.env)
+        if pane is None:
+            return "no network editor is open"
+        rows = places.add_location(places.load_locations(self.comp), name, pane.owner.path,
+                                   float(pane.x), float(pane.y), float(pane.zoom))
+        places.save_locations(self.comp, rows)
+        return "saved %s: %s" % (name, pane.owner.path)
+
+    def go_location(self, row):
+        pane = current_pane(self.env)
+        network = self.env.op(row["network"])
+        if pane is None:
+            return "no network editor is open"
+        if network is None:
+            return "%s is gone (renamed or deleted)" % row["network"]
+        pane.owner = network
+        pane.x, pane.y, pane.zoom = row["x"], row["y"], row["zoom"]
+        return ""
+
+    def delete_location(self, name):
+        places.save_locations(self.comp, [r for r in places.load_locations(self.comp) if r["name"] != name])
+        return "forgot %s" % name
+
+    def preview(self, row):
+        network = self.env.op(row["network"])
+        top = places.output_top(network) if network is not None else None
+        return top.path if top is not None else None
+
+    def recent(self):
+        td_list = list(getattr(self.env.app, "recentFiles", []) or [])
+        rows, looked = [], 0
+        for path in places.merged(td_list, places.read_journal()):
+            exists = os.path.isfile(path)
+            moved = None
+            if not exists and looked < 5:  # Spotlight takes a moment per file
+                looked += 1
+                found = places.find_moved(path)
+                moved = found[0] if found else None
+            rows.append({"path": path, "exists": exists, "moved": moved})
+        return rows
+
+    def open_project(self, path):
+        import td  # only inside TouchDesigner
+        td.run("project.load(%r)" % path, delayFrames=2)  # not from inside the key callback
+
+    def palette(self):
+        if self._palette is None:
+            self._palette = places.palette_items(getattr(self.env.app, "paletteFolder", "") or "")
+        return self._palette
+
+    def load_palette(self, path):
+        net = self.network()
+        with undo_block(self.env, "launcher palette"):
+            made = net.loadTox(path)
+        self._place([made], "tdmcp: place %s" % made.name)
+        return made
 
     # -- own defaults (Create OP, '=') ------------------------------------------------------
 

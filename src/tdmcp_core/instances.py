@@ -192,6 +192,11 @@ def heartbeat(comp, every=2.0):
         from .server import parse_build
         before = summary()
         message = tick(comp, {"project": td.project.name, "td_build": parse_build(td.app)[0]})
+        try:
+            from .launcher import places
+            places.remember(os.path.join(str(td.project.folder), str(td.project.name)))
+        except Exception:
+            pass
         if message:
             print("tdmcp: " + message)
         if message or summary() != before:

@@ -17,6 +17,9 @@ ROOT_ITEMS = (
     ("search_op", "Search OP", "name - type"),
     ("search_code", "Search Code", "text in DATs"),
     ("local", "Local", ".tox library"),
+    ("locations", "Locations", "saved views, +name saves"),
+    ("recent", "Recent Projects", ".toe you opened"),
+    ("palette", "Palette", "Derivative's palette"),
     ("changes", "Changes", "what Claude changed"),
     ("copy_paths", "Copy paths", "selection → clipboard"),
     ("settings", "Settings", "server, hotkeys, Claude Code"),
@@ -109,6 +112,31 @@ class Launcher:
         found += [Item(r["path"], "Changes · %s" % r["action"], ("goto", r["op"]))
                   for r in rank(changed, self.query, key=lambda r: r["path"].rsplit("/", 1)[-1], limit=3)]
         return found
+
+    def _items_locations(self):
+        if self.query.startswith("+"):
+            name = self.query[1:].strip()
+            if not name:
+                return [Item("type a name after +", "", None)]
+            return [Item("save this view as %s" % name, "Enter", ("save_location", name))]
+        items = [Item(r["name"], r["network"], r) for r in self.ctx.locations()]
+        return rank(items, self.query, key=lambda i: i.label) if self.query else items
+
+    def _items_recent(self):
+        items = []
+        for row in self.ctx.recent():
+            if row["exists"]:
+                detail = os.path.dirname(row["path"])
+            elif row.get("moved"):
+                detail = "moved → %s" % os.path.dirname(row["moved"])
+            else:
+                detail = "missing"
+            items.append(Item(os.path.basename(row["path"]), detail, row))
+        return rank(items, self.query, key=lambda i: i.label) if self.query else items
+
+    def _items_palette(self):
+        items = [Item(name, category, path) for name, category, path in self.ctx.palette()]
+        return rank(items, self.query, key=lambda i: i.label) if self.query else items
 
     def _items_actions(self):
         return [Item(label, "", key) for label, key in self.actions]
@@ -328,6 +356,24 @@ class Launcher:
                 return False
             self.ctx.load_tox(item.value)
             return True
+        if self.mode == "locations":
+            if isinstance(item.value, tuple):
+                self.message = self.ctx.save_location(item.value[1])
+                self.query = ""
+                self.refresh()
+                return False
+            self.message = self.ctx.go_location(item.value) or ""
+            return not self.message
+        if self.mode == "recent":
+            target = item.value["path"] if item.value["exists"] else item.value.get("moved")
+            if not target:
+                self.message = "%s is not where it was, and no file with its name was found" % item.label
+                return False
+            self.ctx.open_project(target)
+            return True
+        if self.mode == "palette":
+            self.ctx.load_palette(item.value)
+            return True
         if self.mode == "settings":
             self.message = self.ctx.change_setting(item.value, self.query)
             self.query = ""
@@ -436,6 +482,8 @@ class Launcher:
             target, ask = ("forget", item.value), "press cmd/ctrl+delete again to forget the default for %s" % item.value
         elif self.mode == "local" and item is not None and isinstance(item.value, str):
             target, ask = item.value, "press cmd/ctrl+delete again to delete %s" % item.label
+        elif self.mode == "locations" and item is not None and isinstance(item.value, dict):
+            target, ask = ("location", item.value["name"]), "press cmd/ctrl+delete again to forget %s" % item.label
         else:
             return
         if self.confirm != target:
@@ -445,6 +493,8 @@ class Launcher:
         self.confirm = None
         if target == "changes":
             self.message = self.ctx.clear_changes()
+        elif isinstance(target, tuple) and target[0] == "location":
+            self.message = self.ctx.delete_location(target[1])
         elif isinstance(target, tuple):
             self.message = self.ctx.forget_default(target[1])
         else:
@@ -479,12 +529,20 @@ class Launcher:
             "search_op": "name - type · ↑↓ the editor follows · → into a COMP · ← back",
             "search_code": "type text · ↑↓ the editor follows · Enter opens the DAT",
             "local": "Enter inserts · +name saves the selection · cmd/ctrl+delete deletes",
+            "locations": "+name saves this view · Enter goes there · cmd/ctrl+delete twice forgets",
+            "recent": "Enter opens it here (TD asks about unsaved changes)",
+            "palette": "Enter inserts, then click to place",
             "changes": "↑↓ the editor follows · Enter go · cmd/ctrl+delete twice clears the list",
             "settings": "Enter toggles or runs; port, hotkey: type the value (off, default) first, then Enter",
         }
         empty = "Claude has not changed anything yet" if self.mode == "changes" and not self.query else "nothing found"
         count = "%d of %d" % (self.index + 1, len(self.items)) if self.items else empty
+        preview = None
+        if self.mode == "locations" and self.current is not None and isinstance(self.current.value, dict):
+            finder = getattr(self.ctx, "preview", None)
+            preview = finder(self.current.value) if finder else None
         return {
+            "preview": preview,
             "title": title,
             "query": self.query,
             "rows": rows,

@@ -162,8 +162,8 @@ class RootAndCreateTests(Base):
     def test_root_lists_the_tools(self):
         view = self.l.view()
         self.assertEqual(view["title"], "tdmcp")
-        self.assertEqual(self.labels(), ["Create OP", "Search OP", "Search Code", "Local", "Changes", "Copy paths",
-                                         "Settings"])
+        self.assertEqual(self.labels(), ["Create OP", "Search OP", "Search Code", "Local", "Locations",
+                                         "Recent Projects", "Palette", "Changes", "Copy paths", "Settings"])
         self.assertTrue(view["rows"][0][2])
         self.l.key("down")
         self.assertTrue(self.l.view()["rows"][1][2])
@@ -171,7 +171,7 @@ class RootAndCreateTests(Base):
         self.assertEqual(self.l.mode, "search_op")
         self.l.key("backspace")
         self.assertEqual(self.l.mode, "root")
-        for _ in range(5):
+        for _ in range(8):
             self.l.key("down")
         self.l.key("enter")
         self.assertEqual(self.l.view()["footer"], "copied 1 path(s): fx")
