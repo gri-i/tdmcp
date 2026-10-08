@@ -18,6 +18,7 @@ TOOLS = (
     ("Hotkeysearchcode", "search_code", "Search Code", "alt+shift+g", OFF),
     ("Hotkeylocal", "local", "Local", "alt+shift+l", OFF),
     ("Hotkeychanges", "changes", "Changes", OFF, OFF),
+    ("Hotkeytab", "create", "Create OP (2nd)", "shift+tab", "shift+tab"),  # Tab itself stays TD's own dialog
 )
 PARS = {par: (mode, label, mac, win) for par, mode, label, mac, win in TOOLS}
 

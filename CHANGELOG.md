@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 — not released yet
+
+- Launcher: Locations (saved views with a live preview of their output TOP), Recent Projects (with moved files found by name), Palette (Derivative's).
+- Create OP also on Shift+Tab.
+- Autosave: /project1 as .tox into Backup/ every 10 minutes when something changed, newest 20 kept.
+- alt + mouse wheel over a parameter changes it (shift finer, cmd/ctrl coarser).
+
 ## 1.2.0 — 2026-10-08
 
 - Launcher: typing on the root page searches tools, operator types, operators, the library and Changes at once.

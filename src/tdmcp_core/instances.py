@@ -197,6 +197,15 @@ def heartbeat(comp, every=2.0):
             places.remember(os.path.join(str(td.project.folder), str(td.project.name)))
         except Exception:
             pass
+        try:
+            from .launcher import backup
+            saved = backup.tick(comp, STATE.setdefault("backup", {}))
+            if saved:
+                print("tdmcp: autosaved /project1 to %s" % saved)
+        except Exception as exc:
+            if not STATE.get("backup_error"):
+                STATE["backup_error"] = True
+                print("tdmcp: autosave failed: %s" % exc)
         if message:
             print("tdmcp: " + message)
         if message or summary() != before:

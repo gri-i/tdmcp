@@ -62,6 +62,22 @@ def ensure(env, comp, keys_file):
             made = page.appendStr(name, label="%s hotkey" % label)[0]
             made.default = made.val = ""
 
+    if not hasattr(comp.par, "Autosave"):  # minutes between backups of /project1, 0 = off
+        page = next((p for p in comp.customPages if p.name == "Tdmcp"), None) or comp.appendCustomPage("Tdmcp")
+        made = page.appendInt("Autosave", label="Autosave every (min, 0 = off)")[0]
+        made.min, made.max, made.clampMin = 0, 600, True
+        made.default = made.val = 10
+    if comp.op("wheel") is None:  # alt + wheel over a parameter changes it
+        wheel = comp.create(td.mouseinCHOP, "wheel")
+        wheel.nodeX, wheel.nodeY = 1000, -150
+        wheel.par.wheel = True
+        if hasattr(wheel.par, "posxname"):
+            wheel.par.posxname = wheel.par.posyname = ""
+        watcher = comp.create(td.chopexecuteDAT, "wheel_exec")
+        watcher.nodeX, watcher.nodeY = 1000, -300
+        watcher.text = WHEEL_SCRIPT
+        watcher.par.chop = wheel.name
+        watcher.par.valuechange = True
     if comp.op("keys") is None:
         callbacks = comp.create(td.textDAT, "keys_callbacks")
         callbacks.nodeX, callbacks.nodeY = 200, -300
@@ -141,6 +157,17 @@ def ensure(env, comp, keys_file):
         win.par.justifyoffsetto = "primarydisplay"
         win.par.justifyh = win.par.justifyv = "center"
     return win
+
+
+WHEEL_SCRIPT = '''"""tdmcp: alt + mouse wheel over a parameter (made by tdmcp_core.launcher.ui)."""
+
+
+def onValueChange(channel, sampleIndex, val, prev):
+    if channel.name == "wheel" and val != prev:
+        import tdmcp_core.launcher.wheel as wheel
+        wheel.turn(parent(), val - prev)
+    return
+'''
 
 
 MOUSE_SCRIPT = '''"""tdmcp: clicks in the launcher window (made by tdmcp_core.launcher.ui)."""

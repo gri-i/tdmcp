@@ -294,6 +294,8 @@ class TDContext:
         status = par.Claudecode.eval() if hasattr(par, "Claudecode") else ""
         rows.append(("Connect", "Connect Claude Code", status))
         rows.append(("Disconnect", "Disconnect Claude Code", ""))
+        minutes = int(par.Autosave.eval()) if hasattr(par, "Autosave") else 10
+        rows.append(("Autosave", "Autosave /project1 to Backup", "every %d min" % minutes if minutes else "off"))
         rows.append(("Reload", "Reload tdmcp", "code and the component's scripts"))
         return rows
 
@@ -320,6 +322,11 @@ class TDContext:
                     return str(exc)
             getattr(par, key).val = value
             return "%s: %s" % (key, effective_hotkey(value, key))
+        if key == "Autosave" and hasattr(par, "Autosave"):
+            if not typed.isdigit():
+                return "type the minutes between backups (0 = off), then Enter"
+            par.Autosave.val = min(600, int(typed))
+            return "autosave %s" % ("every %s min" % typed if int(typed) else "off")
         if key == "Reload":
             from .. import maintenance
             return maintenance.reload(self.env)
