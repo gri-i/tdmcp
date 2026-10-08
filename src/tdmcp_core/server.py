@@ -4,7 +4,7 @@ import json
 import uuid
 
 from . import MIN_BUILD, SERVER_NAME, VERSION
-from . import guard
+from . import guard, instances
 from .protocol import PARSE_ERROR, Protocol, error_response
 from .tools import build_registry
 
@@ -134,6 +134,8 @@ class Server:
             "project": getattr(env.project, "name", None),
             "td_build": full,
             "tools": self.registry.names(),
+            "instance": instances.INSTANCE_ID,
+            "base_port": env.config.get("base_port", env.config.get("port")),
         }
         if parsed is not None and parsed < MIN_BUILD:
             status["warning"] = "TouchDesigner %s is older than the supported minimum %d.%d" % ((full,) + MIN_BUILD)

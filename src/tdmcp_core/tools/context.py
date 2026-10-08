@@ -19,6 +19,11 @@ def get_context(env):
     ]
     if parsed is not None and parsed < MIN_BUILD:
         lines.append("warning: TouchDesigner %s is older than the supported %d.%d" % ((full,) + MIN_BUILD))
+    from .. import instances
+    others = [i for i in instances.known() if not i["me"]]
+    if others:
+        lines.append("other TouchDesigners: %s (list_instances; add instance to a call to work there)" % ", ".join(
+            "%d %s" % (i["port"], i["label"]) for i in others))
 
     pane = current_pane(env)
     if pane is None:

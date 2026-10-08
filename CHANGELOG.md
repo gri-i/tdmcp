@@ -8,6 +8,7 @@
 - Hotkeys per tool: Create OP, Search OP, Search Code, Local, Changes (parameters on the Tdmcp page; `off` turns one off).
 - Create OP: own defaults per type with `=`, kept in ~/.tdmcp/defaults for every project.
 - Changes: what the agent created, changed or deleted, recorded by the server for every write tool, kept with the project until cleared.
+- Several TouchDesigners, one Claude Code: the first TD is the hub on Port, the next moves to the next free port; list_instances, and an instance argument on every tool forwards the call; the next TD takes the hub's port over when it closes; the frog's tooltip and Settings list them.
 
 ## 1.0.1 — 2026-10-06
 

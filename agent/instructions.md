@@ -30,6 +30,9 @@ Changing (each call is one undo step; the user's network editor follows the chan
 - undo_last — undoes the last step in TD, whoever made it; read the step names it returns. It stops before steps older than tdmcp's server (one of them may have added tdmcp itself): then ask the user to undo by hand.
 - exec_python — anything the tools above do not cover; keep each call small. op('name') resolves against *here; here, this and selected are predefined.
 
+Several TouchDesigners:
+- When get_context lists other TouchDesigners, list_instances shows them. Calls run in the hub (the TD Claude Code is connected to) unless they name another: add instance (its port, project name or build) to any tool's arguments. Say which TD you are working in when it is not the hub.
+
 Rules:
 - Never modify /project1/tdmcp (this plugin), /sys, /ui or /local.
 - Tools check everything before changing anything: on an error nothing changed, fix the call and retry.

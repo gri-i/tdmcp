@@ -158,10 +158,12 @@ def _frog():
     try:
         import tdmcp_core
         import tdmcp_core.launcher.toolbar as toolbar
+        import tdmcp_core.instances as instances
         state, tip = toolbar.status(
             bool(comp.par.Active.eval()) if hasattr(comp.par, "Active") else True,
             comp.par.Claudecode.eval() if hasattr(comp.par, "Claudecode") else "",
-            tdmcp_core.VERSION, comp.par.Port.eval(), _state.get("last_failed", False))
+            tdmcp_core.VERSION, instances.listen_port(comp), _state.get("last_failed", False),
+            extra=instances.summary())
         toolbar.update(state, tip)
     except Exception:
         print("tdmcp toolbar error:\n" + traceback.format_exc())
@@ -193,6 +195,7 @@ def open_launcher():
 
 def handle_key(info, source="keys"):
     """Every key press in TD (from the keys DATs): the launcher hotkey, launcher keys, copy paths."""
+    _ensure_instances()  # a second TD whose server never started still gets its port sorted out
     try:
         _server()
         import tdmcp_core.launcher.bridge as launcher_bridge
@@ -225,12 +228,49 @@ def handle_pulse(name):
     refresh_status()
 
 
+def _ensure_instances():
+    """Listening port, Web Server DAT and ticker for several TouchDesigners (older components)."""
+    comp = parent()
+    if hasattr(comp.par, "Listenport") and comp.op("ticker") is not None:
+        return
+    try:
+        _server()
+        import tdmcp_core.instances as instances
+        instances.ensure(comp, os.path.join(_state.get("repo") or "", "td", "ticker.py"), dev=_is_dev())
+    except Exception:
+        print("tdmcp instances setup error:\n" + traceback.format_exc())
+
+
+def instances_tick():
+    """Called by the ticker every 30 frames; does its work every couple of seconds."""
+    now = time.monotonic()
+    if now - _state.get("tick", 0.0) < 2.0:
+        return
+    _state["tick"] = now
+    try:
+        _server()
+        import tdmcp_core.instances as instances
+        before = instances.summary()
+        message = instances.tick(parent())
+        if message:
+            print("tdmcp: " + message)
+        if message or instances.summary() != before:
+            _frog()
+        _state.pop("tick_error", None)
+    except Exception:
+        if not _state.get("tick_error"):  # once, not every two seconds
+            _state["tick_error"] = True
+            print("tdmcp instances error:\n" + traceback.format_exc())
+
+
 def _env():
     import tdmcp_core.env as env_module
+    import tdmcp_core.instances as instances
 
     comp = parent()
     config = {
-        "port": int(comp.par.Port.eval()),
+        "port": instances.listen_port(comp),
+        "base_port": int(comp.par.Port.eval()),
         "local_only": bool(comp.par.Localonly.eval()),
         "exec_python": bool(comp.par.Execpython.eval()),
         "repo": _state.get("repo") or "",  # where the code was loaded from (a cache folder in a release)
@@ -275,6 +315,7 @@ def onServerStart(webServerDAT):
         toolbar.install(parent())
     except Exception:
         print("tdmcp launcher setup error:\n" + traceback.format_exc())
+    _ensure_instances()
     _frog()
 
 

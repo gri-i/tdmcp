@@ -40,7 +40,7 @@ def write_icons(folder=None):
     return folder
 
 
-def status(active, claude_line, version, port, last_failed=False):
+def status(active, claude_line, version, port, last_failed=False, extra=()):
     """(state, tooltip). ok: server on and Claude Code connected to this port; off: server off;
     error: anything else (Claude Code not connected, another port, the last request failed)."""
     claude_line = (claude_line or "").replace("Claude Code: ", "")
@@ -51,6 +51,7 @@ def status(active, claude_line, version, port, last_failed=False):
     lines = ["tdmcp %s — port %s" % (version, port), "Claude Code: %s" % (claude_line or "status unknown")]
     if last_failed:
         lines.append("last request failed: see Last error")
+    lines.extend(extra)  # the other TouchDesigners, when there are any
     lines.append("click: launcher")
     return state, "\n".join(lines)
 

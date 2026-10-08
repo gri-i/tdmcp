@@ -51,7 +51,7 @@ def _tdmcp_text_dat(comp, name, repo, rel, embed, x, y):
 
 def _tdmcp_bootstrap(repo, host=None, embed=False, name="tdmcp"):
     repo = os.path.abspath(os.path.expanduser(repo))
-    for rel in ("td/callbacks.py", "td/parexec.py", "td/keys.py", "src/tdmcp_core/__init__.py"):
+    for rel in ("td/callbacks.py", "td/parexec.py", "td/keys.py", "td/ticker.py", "src/tdmcp_core/__init__.py"):
         if not os.path.isfile(os.path.join(repo, *rel.split("/"))):
             raise FileNotFoundError("tdmcp: not a tdmcp repo (missing %s): %s" % (rel, repo))
     version = _tdmcp_version(repo)
@@ -77,6 +77,8 @@ def _tdmcp_bootstrap(repo, host=None, embed=False, name="tdmcp"):
     port_par.clampMin = port_par.clampMax = True
     port_par.default = DEFAULT_PORT
     port_par.val = port
+    listen = page.appendInt("Listenport", label="Listening on (auto, 0 = Port)")[0]
+    listen.default = listen.val = 0  # another TD already on Port: tdmcp moves this one to the next free port
     local = page.appendToggle("Localonly", label="Local only")[0]
     local.default = local.val = True
     py = page.appendToggle("Execpython", label="Allow Python execution")[0]
@@ -107,6 +109,18 @@ def _tdmcp_bootstrap(repo, host=None, embed=False, name="tdmcp"):
     parexec.par.pars = "Connect Disconnect Port"
     parexec.par.valuechange = parexec.par.onpulse = True
 
+    ticker_text = _tdmcp_text_dat(comp, "ticker_text", repo, "td/ticker.py", embed, 600, -450)
+    ticker = comp.create(executeDAT, "ticker")
+    ticker.nodeX, ticker.nodeY = 600, -300
+    ticker.text = ticker_text.text
+    if not embed:
+        ticker.par.file = ticker_text.par.file.eval()
+        ticker.par.syncfile = True
+    ticker_text.destroy()
+    for flag in ("framestart", "active"):
+        if hasattr(ticker.par, flag):
+            setattr(ticker.par, flag, True)
+
     log = comp.create(tableDAT, "log")
     log.nodeX, log.nodeY = 0, -150
     log.clear()
@@ -130,7 +144,7 @@ def _tdmcp_bootstrap(repo, host=None, embed=False, name="tdmcp"):
     for docked in list(getattr(server, "docked", [])):
         docked.destroy()  # TD adds its own callbacks DAT; ours is the one above
     server.par.callbacks = callbacks.name
-    server.par.port.expr = "parent().par.Port"
+    server.par.port.expr = "parent().par.Listenport or parent().par.Port"
     if hasattr(server.par, "localaddress"):
         server.par.localaddress.expr = "'127.0.0.1' if parent().par.Localonly else ''"
     server.par.active.expr = "parent().par.Active"

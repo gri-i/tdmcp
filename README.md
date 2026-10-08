@@ -93,6 +93,10 @@ TDMCP_REPO = '/path/to/tdmcp'; exec(open(TDMCP_REPO + '/scripts/build_release.py
 
 It writes `release/tdmcp-<version>.tox` and `release/tdmcp.tox`; the project stays as it was.
 
+## Several TouchDesigners
+
+Two TDs with tdmcp on one computer work with one Claude Code. The first takes **Port** (40500) and is the hub: Claude Code is registered there. The next finds the port taken and moves to the next free one (40501...), shown in **Listening on**. Claude sees them with `list_instances` (`get_context` mentions them too) and works in another one by adding `instance` — its port, project name or build — to any call; calls without it run in the hub. When the hub closes, the other TD takes 40500 over within a couple of seconds, so Claude Code keeps its address (if a call fails right then, `/mcp` reconnects). The frog's tooltip and Settings list the TDs and which one is the hub. An Execute DAT (`ticker`) inside the component does this every couple of seconds; components made earlier get it the first time their server starts or a key is pressed in TD.
+
 ## Launcher
 
 Open it with the hotkey or the **frog button** in TouchDesigner's top bar (next to the palette button, before "Pane Layout"). The frog is flat pixel art in one colour, and the colour is the state: green — server on and Claude Code connected; red — Claude Code not connected or the last request failed; grey — server off. Hover it for version, port and connection. The button lives in TD's own interface, so tdmcp puts it back every time its server starts.

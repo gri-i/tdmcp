@@ -177,6 +177,13 @@ class TDContext:
         for name, _mode, label, _mac, _win in HOTKEY_TOOLS:
             value = getattr(par, name).eval() if hasattr(par, name) else ""
             rows.append((name, "%s hotkey" % label, effective_hotkey(value, name)))
+        from .. import instances
+        found = instances.known()
+        if len(found) > 1:
+            here = next((i for i in found if i["me"]), None)
+            rows.append(("Instances", "TouchDesigners with tdmcp", "%d, this one %s on %s" % (
+                len(found), "the hub" if here and here["hub"] else "not the hub",
+                here["port"] if here else instances.listen_port(self.comp))))
         status = par.Claudecode.eval() if hasattr(par, "Claudecode") else ""
         rows.append(("Connect", "Connect Claude Code", status))
         rows.append(("Disconnect", "Disconnect Claude Code", ""))
