@@ -149,3 +149,49 @@ class ProjectCopyTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ElevatedTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_script_quotes_paths(self):
+        text = install.elevated_script([("copy", r"C:\Users\me\.tdmcp\staging\ui.tox", r"C:\Program Files\D's\ui.tox"),
+                                        ("delete", r"C:\x\ui.tox.tdmcp-original")])
+        self.assertIn(r"Copy-Item -LiteralPath 'C:\Users\me\.tdmcp\staging\ui.tox' -Destination 'C:\Program Files\D''s\ui.tox' -Force", text)
+        self.assertIn(r"Remove-Item -LiteralPath 'C:\x\ui.tox.tdmcp-original' -Force", text)
+
+    def test_refused_steps_go_elevated_once(self):
+        src = os.path.join(self.tmp, "staged.tox")
+        dst = os.path.join(self.tmp, "ui.tox")
+        with open(src, "w") as fh:
+            fh.write("new")
+        calls = []
+        real = install._do
+        def refuse(step):
+            raise PermissionError("Program Files")
+        def runner(cmd):
+            calls.append(cmd)
+            shutil.copy2(src, dst)  # what the elevated PowerShell does
+        install._do = refuse
+        saved_home = install.home
+        install.home = lambda: self.tmp
+        try:
+            self.assertEqual(install.apply([("copy", src, dst)], nt=True, runner=runner), "elevated")
+            self.assertEqual(len(calls), 1)
+            self.assertIn("RunAs", calls[0][-1])
+            with self.assertRaises(PermissionError):  # declined: nothing changed
+                install.apply([("copy", src, dst + "2")], nt=True, runner=lambda cmd: None)
+            with self.assertRaises(PermissionError):  # macOS: no elevation
+                install.apply([("copy", src, dst)], nt=False)
+        finally:
+            install._do = real
+            install.home = saved_home
+
+    def test_direct(self):
+        src = os.path.join(self.tmp, "a")
+        with open(src, "w") as fh:
+            fh.write("x")
+        self.assertEqual(install.apply([("copy", src, src + "b"), ("delete", src)], nt=True), "direct")
+        self.assertFalse(os.path.exists(src))

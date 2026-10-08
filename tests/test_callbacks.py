@@ -165,7 +165,9 @@ class CallbacksTests(unittest.TestCase):
         home = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, home, True)
         saved_home = os.environ.get("HOME")
+        saved_profile = os.environ.get("USERPROFILE")
         os.environ["HOME"] = home
+        os.environ["USERPROFILE"] = home  # Windows: expanduser reads USERPROFILE
         try:
             self.ns["_state"]["server"] = None
             resp = self.request({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}})
@@ -176,6 +178,10 @@ class CallbacksTests(unittest.TestCase):
             self.assertTrue(os.path.isfile(os.path.join(unpacked, "agent", "hints", "audio.md")))
             self.assertFalse(self.ns["_is_dev"]())
         finally:
+            if saved_profile is None:
+                os.environ.pop("USERPROFILE", None)
+            else:
+                os.environ["USERPROFILE"] = saved_profile
             if saved_home is None:
                 del os.environ["HOME"]
             else:

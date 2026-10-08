@@ -139,7 +139,7 @@ class ToolHotkeyTests(unittest.TestCase):
 
     def test_tool_hotkey_opens_that_tool_and_switches_while_open(self):
         win = NS(isOpen=False, par=NS(winclose=NS(pulse=lambda: None)))
-        env = NS(root=NS(par=NS(Hotkey=NS(eval=lambda: "alt+shift+k"), Hotkeycreate=NS(eval=lambda: ""),
+        env = NS(root=NS(par=NS(Hotkey=NS(eval=lambda: "alt+shift+k"), Hotkeycreate=NS(eval=lambda: "alt+shift+n"),
                                 Hotkeylocal=NS(eval=lambda: "off"))), ui=NS(status=""), config={})
         opened = []
         saved = ui.ensure, ui.keys_file, ui.render, bridge.open_launcher

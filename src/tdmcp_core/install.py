@@ -15,6 +15,7 @@ Plain Python except write_loader / remove_loader / install / uninstall, which ne
 import json
 import os
 import shutil
+import subprocess
 
 LOADER_NAME = "tdmcp_loader"
 LOADER_VERSION = 1
@@ -132,8 +133,72 @@ def keep_original(path):
     """Copy ui.tox aside once, before tdmcp first writes it."""
     backup = path + BACKUP_SUFFIX
     if not os.path.exists(backup):
-        shutil.copy2(path, backup)
+        apply([("copy", path, backup)])
     return backup
+
+
+# -- changing files in the TouchDesigner installation ---------------------------------------------------
+# On macOS the app belongs to the user. On Windows it is in C:\Program Files, which needs administrator
+# rights: then all the steps go to one elevated PowerShell (one UAC prompt).
+
+def _do(step):
+    kind, a = step[0], step[1]
+    if kind == "copy":
+        shutil.copy2(a, step[2])
+    elif kind == "delete" and os.path.exists(a):
+        os.remove(a)
+
+
+def elevated_script(steps):
+    """PowerShell for the steps, stopping at the first failure."""
+    quote = lambda text: "'" + str(text).replace("'", "''") + "'"  # noqa: E731
+    lines = ["$ErrorActionPreference = 'Stop'"]
+    for step in steps:
+        if step[0] == "copy":
+            lines.append("Copy-Item -LiteralPath %s -Destination %s -Force" % (quote(step[1]), quote(step[2])))
+        elif step[0] == "delete":
+            lines.append("if (Test-Path -LiteralPath %s) { Remove-Item -LiteralPath %s -Force }" % (
+                quote(step[1]), quote(step[1])))
+    return "\r\n".join(lines) + "\r\n"
+
+
+def done(steps):
+    """Whether the steps took effect (an elevated run reports nothing back)."""
+    for step in steps:
+        if step[0] == "copy":
+            if not os.path.isfile(step[2]) or os.path.getsize(step[1]) != os.path.getsize(step[2]):
+                return False
+        elif step[0] == "delete" and os.path.exists(step[1]):
+            return False
+    return True
+
+
+def run_elevated(steps, runner=None):
+    script = os.path.join(home(), "elevated.ps1")
+    os.makedirs(os.path.dirname(script), exist_ok=True)
+    with open(script, "w", encoding="utf-8-sig") as fh:
+        fh.write(elevated_script(steps))
+    command = ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command",
+               "Start-Process powershell -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList "
+               "'-NoProfile','-ExecutionPolicy','Bypass','-File','\"%s\"'" % script.replace("'", "''")]
+    (runner or (lambda cmd: subprocess.run(cmd, capture_output=True, timeout=300)))(command)
+    if not done(steps):
+        raise PermissionError("Windows did not allow the change (the administrator prompt was declined?)")
+
+
+def apply(steps, nt=None, runner=None):
+    """[("copy", src, dst) | ("delete", path)] in order; on Windows, when a step is refused, all the
+    remaining ones run elevated."""
+    nt = os.name == "nt" if nt is None else nt
+    for index, step in enumerate(steps):
+        try:
+            _do(step)
+        except PermissionError:
+            if not nt:
+                raise
+            run_elevated(steps[index:], runner)
+            return "elevated"
+    return "direct"
 
 
 # -- inside TouchDesigner -----------------------------------------------------------------------------
@@ -141,9 +206,10 @@ def keep_original(path):
 def write_loader(td, path):
     """Put the loader COMP into ui.tox (a copy of it is loaded with cooking off, changed and saved;
     the running interface is not touched)."""
-    keep_original(path)
     work = td.op("/").create(td.baseCOMP, "tdmcp_install_work")
     work.allowCooking = False
+    stage = os.path.join(home(), "staging", "ui.tox")  # saved here, then copied into the installation
+    os.makedirs(os.path.dirname(stage), exist_ok=True)
     try:
         ui_copy = work.loadTox(path)
         old = ui_copy.op(LOADER_NAME)
@@ -160,17 +226,18 @@ def write_loader(td, path):
         for flag in ("create", "framestart", "frameend"):
             if hasattr(dat.par, flag):
                 setattr(dat.par, flag, False)
-        ui_copy.save(path)
+        ui_copy.save(stage)
     finally:
         work.destroy()
+    steps = [] if os.path.exists(path + BACKUP_SUFFIX) else [("copy", path, path + BACKUP_SUFFIX)]
+    apply(steps + [("copy", stage, path)])
 
 
 def remove_loader(td, path):
     """Put the original ui.tox back (or, without it, take the loader out of the current one)."""
     backup = path + BACKUP_SUFFIX
     if os.path.isfile(backup):
-        shutil.copy2(backup, path)
-        os.remove(backup)
+        apply([("copy", backup, path), ("delete", backup)])
         return "TouchDesigner's original ui.tox is back"
     work = td.op("/").create(td.baseCOMP, "tdmcp_install_work")
     work.allowCooking = False
@@ -180,7 +247,10 @@ def remove_loader(td, path):
         if old is None:
             return "no tdmcp loader in ui.tox"
         old.destroy()
-        ui_copy.save(path)
+        stage = os.path.join(home(), "staging", "ui.tox")
+        os.makedirs(os.path.dirname(stage), exist_ok=True)
+        ui_copy.save(stage)
+        apply([("copy", stage, path)])
         return "tdmcp loader removed from ui.tox"
     finally:
         work.destroy()

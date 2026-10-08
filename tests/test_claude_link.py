@@ -92,6 +92,7 @@ class LinkTests(unittest.TestCase):
         self.assertIn("claude mcp add failed (Error: something went wrong)", text)
         self.assertEqual(link.registered(self.config), "http://localhost:40500/mcp")
 
+    @unittest.skipIf(os.name == "nt", "the folders searched outside PATH are macOS ones")
     def test_cli_is_found_outside_tds_path(self):
         bindir = os.path.join(self.tmp, "bin")
         os.makedirs(bindir)
