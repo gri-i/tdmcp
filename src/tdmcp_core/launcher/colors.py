@@ -7,20 +7,22 @@ colour so the white text stays readable; the selected row in a brighter one."""
 BG = (0.075, 0.078, 0.082)
 FIELD_BG = (0.105, 0.11, 0.115)
 
-# TouchDesigner's default family colours (close to its OP menu)
+# TouchDesigner's default theme (ui.colors['TOP'] ... in 2025.32820)
 DEFAULT = {
-    "TOP": (0.50, 0.36, 0.65),
-    "CHOP": (0.33, 0.58, 0.27),
-    "SOP": (0.27, 0.43, 0.66),
-    "POP": (0.72, 0.47, 0.20),
-    "DAT": (0.66, 0.31, 0.53),
-    "COMP": (0.47, 0.47, 0.47),
-    "MAT": (0.66, 0.61, 0.25),
+    "TOP": (0.41, 0.36, 0.575),
+    "CHOP": (0.385, 0.55, 0.275),
+    "SOP": (0.29, 0.5, 0.7),
+    "POP": (0.315, 0.305, 0.75),
+    "DAT": (0.575, 0.36, 0.5),
+    "COMP": (0.19, 0.19, 0.19),
+    "MAT": (0.625, 0.58, 0.28),
 }
 FAMILIES = tuple(DEFAULT)
 
 # a colour name must say it is about operators too: 'top' alone may be the top of a pane
 NODE_WORDS = {"node", "nodes", "op", "ops", "operator", "operators", "family", "families", "tile", "tiles"}
+
+MIN_BRIGHT = 0.45      # COMP is nearly black in TD's theme: lift dark colours so the row still shows
 
 ROW_MIX = 0.32         # how much of the family colour a row gets
 SELECTED_MIX = 0.72    # and the selected row
@@ -37,10 +39,14 @@ def pick(names, get):
     """{family: (r, g, b)} from TouchDesigner's colour names: a name that has the family and an operator
     word (node, op, family, tile) among its words (split on '.', '_', ' '); the shortest such name wins. Families it does not name are left out."""
     found = {}
+    names = list(names)
+    for family in FAMILIES:  # TD names them by the family itself: ui.colors['TOP']
+        if family in names:
+            found[family] = family
     for name in names:
         words = [w for w in str(name).replace("_", ".").replace(" ", ".").lower().split(".") if w]
         for family in FAMILIES:
-            if family.lower() in words and NODE_WORDS.intersection(words):
+            if family not in found.values() and family.lower() in words and NODE_WORDS.intersection(words):
                 best = found.get(family)
                 if best is None or len(str(name)) < len(best):
                     found[family] = str(name)
@@ -77,12 +83,23 @@ def sources():
     return dict(_cache.get("names") or {})
 
 
+def visible(color):
+    """A dark colour lifted (same hue) until its brightest channel reaches MIN_BRIGHT."""
+    top = max(color)
+    if top >= MIN_BRIGHT:
+        return color
+    if top <= 0:
+        return (MIN_BRIGHT,) * 3
+    return tuple(round(c * MIN_BRIGHT / top, 4) for c in color)
+
+
 def row(family, selected, colors=None):
     """(background, text, detail) for a row of that family, or None for rows without one."""
     colors = colors or palette()
     base = colors.get(family)
     if base is None:
         return None
+    base = visible(base)
     if selected:
         return mix(BG, base, SELECTED_MIX), (1.0, 1.0, 1.0), (0.95, 0.95, 0.95)
     return mix(BG, base, ROW_MIX), (0.9, 0.91, 0.92), mix((0.62, 0.64, 0.66), base, 0.35)
@@ -92,4 +109,4 @@ def title(family, colors=None):
     """Title background for Create OP filtered to one family, or None."""
     colors = colors or palette()
     base = colors.get(family)
-    return None if base is None else mix(FIELD_BG, base, TITLE_MIX)
+    return None if base is None else mix(FIELD_BG, visible(base), TITLE_MIX)

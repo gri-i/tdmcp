@@ -20,6 +20,13 @@ class PaletteTests(unittest.TestCase):
         self.assertNotIn("SOP", found)
         self.assertEqual(len(found), 2)                 # 'desktop' and a pane's top bar are not TOPs
         self.assertNotIn("DAT", found)
+        table = {"TOP": (0.41, 0.36, 0.575), "top.viewer.bg": (0, 0, 0), "nodes.top": (1, 1, 1)}
+        found, names = colors.pick(table, lambda n: table[n])
+        self.assertEqual(names, {"TOP": "TOP"})          # TD's own name for the family wins
+
+    def test_dark_colours_are_lifted(self):
+        self.assertEqual(max(colors.visible((0.19, 0.19, 0.19))), colors.MIN_BRIGHT)
+        self.assertEqual(colors.visible((0.5, 0.2, 0.1)), (0.5, 0.2, 0.1))
 
     def test_rows(self):
         palette = dict(colors.DEFAULT)
