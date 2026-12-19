@@ -1,8 +1,8 @@
 # tdmcp
 
-MCP server that runs inside TouchDesigner, so Claude Code can see and edit a live project.
+MCP server that runs inside TouchDesigner, so AI coding agents (Claude Code, Codex, Antigravity) can see and edit a live project.
 
-Version 1.3.0. macOS (Intel and Apple Silicon) and Windows; TouchDesigner 2025.32050 or newer, checked on 2025.32820 and 2025.33230.
+Version 1.3.1. macOS (Intel and Apple Silicon) and Windows; TouchDesigner 2025.32050 or newer, checked on 2025.32820 and 2025.33230.
 
 ## Tools
 
@@ -44,7 +44,11 @@ Every tool that changes the project is one undo step (`tdmcp: <tool>` in Edit �
 ## Install (release)
 
 1. Download the `.tox` from the latest GitHub release and drag it into your project (any network; `/project1` is usual).
-2. On the component's **Tdmcp** page press **Connect Claude Code**. It runs `claude mcp add --transport http --scope user tdmcp http://localhost:40500/mcp` and installs the `td-generative` skill into `~/.claude/skills`. Without the CLI it adds only the `tdmcp` entry to `~/.claude.json`, keeping a `.tdmcp-backup` copy.
+2. On the component's **Tdmcp** page press **Connect AI clients** (or connect individual clients in Launcher → **Settings**). It registers `tdmcp` (`http://localhost:40500/mcp`) and installs the `td-generative` skill for detected clients:
+   - **Claude Code**: `claude mcp add --transport http --scope user tdmcp http://localhost:40500/mcp` (or `~/.claude.json`), skill in `~/.claude/skills/td-generative`.
+   - **Codex**: `codex mcp add tdmcp --url http://localhost:40500/mcp` (or `~/.codex/config.toml`), skill in `~/.agents/skills/td-generative`.
+   - **Antigravity**: `agy mcp add --type http tdmcp http://localhost:40500/mcp` (or `~/.gemini/config/mcp_config.json`), skill in `~/.gemini/config/skills/td-generative`.
+   Config edits keep a `.tdmcp-backup` copy.
 3. Save the project. The server starts with it whenever **Server active** is on.
 4. Start a **new** Claude Code chat and ask, for example: «Посмотри, что у меня в таче».
 
@@ -115,7 +119,7 @@ Press the hotkey (parameter **Launcher hotkey**, default `alt+shift+k` on macOS,
 | Palette | Derivative's palette; Enter inserts, then click to place |
 | Changes | operators Claude created, changed or deleted, newest first; the editor follows, Enter goes there; deleted ones are marked gone. Kept in the component, saved with the project, until you clear it: cmd/ctrl+delete twice |
 | Copy paths | paths of the selected operators to the clipboard, comma-separated; with several TouchDesigners open each path starts with the project (`NewProject.1:/project1/noise1`); also cmd/ctrl+shift+C anywhere in TD (plain cmd+C stays TD's own copy) |
-| Settings | **Help** (cheat sheets for every tool, searchable; also `?` on an empty line in any tool), **Help language** (Russian / English, kept in `~/.tdmcp/help.json`), server on/off, port, local only, exec_python, the hotkeys (type the new value, `off` or `default`, then Enter), Connect/Disconnect Claude Code, Reload tdmcp (the code and the component's own scripts, e.g. after installing from an older .tox) |
+| Settings | **Help** (cheat sheets for every tool, searchable; also `?` on an empty line in any tool), **Help language** (Russian / English, kept in `~/.tdmcp/help.json`), server on/off, port, local only, exec_python, the hotkeys (type the new value, `off` or `default`, then Enter), Connect/Disconnect AI clients (Claude Code, Codex, Antigravity), Check for updates (GitHub Releases), Reload tdmcp (the code and the component's own scripts, e.g. after installing from an older .tox) |
 
 The window and its panel exist inside the tdmcp component (`launcher`, `launcher_win`, `keys`, `keys_launcher`) and are created on demand, also in components made before this stage. A closed window does not cook. When it opens it takes the keyboard by itself, no click needed: its panel gets TouchDesigner's focus at once, and typing never reaches the network editor behind it (a key pressed within about 0.1 s of the hotkey may be dropped). A hotkey that is also one of TouchDesigner's menu shortcuts is reported once in the textport; the logic lives in `src/tdmcp_core/launcher/` and is tested without TD.
 

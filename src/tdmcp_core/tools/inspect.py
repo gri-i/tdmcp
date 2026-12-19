@@ -33,8 +33,11 @@ def _info_line(operator):
                 return "table: %d rows x %d cols" % (operator.numRows, operator.numCols)
             return "text: %d lines" % len(operator.text.splitlines())
         if fam in ("SOP", "POP"):
-            return "geometry: %s points, %s prims" % (
-                getattr(operator, "numPoints", "?"), getattr(operator, "numPrims", "?"))
+            points = getattr(operator, "numPoints", "?")
+            prims = getattr(operator, "numPrims", "?")
+            if isinstance(prims, int) and prims < 0:  # 2025.32460: -1 when a POP mixes prim types
+                prims = "?"
+            return "geometry: %s points, %s prims" % (points, prims)
         if fam == "COMP":
             return "children: %d" % len(operator.children)
     except Exception as exc:

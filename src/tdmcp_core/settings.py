@@ -11,7 +11,7 @@ FILE_NAME = "settings.json"
 KEYS = ("Active", "Port", "Localonly", "Execpython", "Autosave", "Libraryfolder")
 PREFIX = ("Hotkey",)
 # the Parameter Execute DAT watches these (it saves on change)
-WATCH = "Connect Disconnect Port Active Localonly Execpython Hotkey* Autosave Libraryfolder"
+WATCH = "Connect Disconnect Update Port Active Localonly Execpython Hotkey* Autosave Libraryfolder"
 
 
 def path(where=None):

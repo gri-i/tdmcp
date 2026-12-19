@@ -152,7 +152,7 @@ def apply_spec(env, operator, name, spec, refs=None):
         if modes is not None:
             par.mode = modes.BIND
     elif key == "pulse" or (key == "value" and str(getattr(par, "style", "")) in ("Pulse", "Momentary")):
-        par.pulse()
+        _press(par)
         return "%s: pulsed" % name
     elif key == "default":
         par.reset()
@@ -164,6 +164,18 @@ def apply_spec(env, operator, name, spec, refs=None):
         if modes is not None and par_mode(par) != "CONSTANT":
             par.mode = modes.CONSTANT
     return "%s: %s -> %s" % (name, before, _show(par))
+
+
+def _press(par):
+    """Press a pulse or momentary parameter.
+
+    A Momentary parameter is on only while it is held: TouchDesigner 2025.32460 (and every
+    older build) drops a bare .pulse() within the same frame, so it must stay on for one
+    frame. 2025.33070 made the plain call work, and frames=1 is still valid there."""
+    if str(getattr(par, "style", "")) == "Momentary":
+        par.pulse(frames=1)
+    else:
+        par.pulse()
 
 
 def _show(par):

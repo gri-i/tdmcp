@@ -118,6 +118,21 @@ class TickTests(Base):
         self.assertEqual(instances.summary(), [])
         self.assertIn("only this TouchDesigner runs tdmcp", instances.describe())
 
+    def test_pid_alive_checks_real_processes_safely(self):
+        import subprocess
+        self.assertTrue(instances.pid_alive(os.getpid()))
+        self.assertFalse(instances.pid_alive(0))
+        self.assertFalse(instances.pid_alive(-1))
+        self.assertFalse(instances.pid_alive("not-a-pid"))
+        self.assertFalse(instances.pid_alive(None))
+        proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(10)"])
+        try:
+            self.assertTrue(instances.pid_alive(proc.pid))
+        finally:
+            proc.terminate()
+            proc.wait(timeout=5)
+        self.assertFalse(instances.pid_alive(proc.pid))
+
 
 class ResolveAndForwardTests(Base):
     found = [

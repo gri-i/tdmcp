@@ -236,6 +236,9 @@ def handle_pulse(name):
             message = link.connect(int(comp.par.Port.eval()), repo=_state.get("repo"))
         elif name == "Disconnect":
             message = link.disconnect()
+        elif name == "Update":
+            import tdmcp_core.updater as updater
+            message = updater.pulse_update(comp, repo=_state.get("repo"))
         else:
             return
     except Exception as exc:

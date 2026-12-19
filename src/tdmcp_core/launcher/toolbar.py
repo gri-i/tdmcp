@@ -41,14 +41,16 @@ def write_icons(folder=None):
 
 
 def status(active, claude_line, version, port, last_failed=False, extra=()):
-    """(state, tooltip). ok: server on and Claude Code connected to this port; off: server off;
-    error: anything else (Claude Code not connected, another port, the last request failed)."""
-    claude_line = (claude_line or "").replace("Claude Code: ", "")
+    """(state, tooltip). ok: server on and an AI client connected to this port; off: server off;
+    error: anything else (not connected, another port, the last request failed)."""
+    raw = (claude_line or "").strip()
+    bare = raw.split(": ", 1)[1] if raw.startswith(("Claude Code: ", "AI: ")) else raw
+    display = raw if raw.startswith(("Claude Code: ", "AI: ")) else ("AI: %s" % (bare or "?"))
     if not active:
-        return "off", "tdmcp %s — server off (port %s)\nClaude Code: %s" % (version, port, claude_line or "?")
-    connected = claude_line.startswith("connected")
+        return "off", "tdmcp %s — server off (port %s)\n%s" % (version, port, display)
+    connected = bare.startswith("connected")
     state = "ok" if connected and not last_failed else "error"
-    lines = ["tdmcp %s — port %s" % (version, port), "Claude Code: %s" % (claude_line or "status unknown")]
+    lines = ["tdmcp %s — port %s" % (version, port), display if raw else "AI: status unknown"]
     if last_failed:
         lines.append("last request failed: see Last error")
     lines.extend(extra)  # the other TouchDesigners, when there are any

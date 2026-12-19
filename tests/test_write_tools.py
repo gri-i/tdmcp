@@ -3,7 +3,7 @@
 import sys
 import unittest
 
-from fake_td import make_world
+from fake_td import FakePar, make_world
 
 from tdmcp_core.server import Server
 from tdmcp_core.tools import inspect as inspect_tools
@@ -54,6 +54,15 @@ class SetParsTests(Base):
         self.assertIn("period: expr absTime.seconds*0.1 -> expr absTime.seconds", text)
         self.assertIn("resetpulse: pulsed", text)
         self.assertEqual(self.blocks(), ["tdmcp: set_pars"])
+
+    def test_momentary_parameter_is_held_for_one_frame(self):
+        noise = self.p1.op("noise1")
+        noise._pars.append(FakePar("reset", 0, style="Momentary", page="Common"))
+        text = self.text("set_pars", path="noise1", pars={"reset": True})
+        par = noise.par.reset
+        self.assertEqual(par.pulses, 1)
+        self.assertEqual(par.pulse_calls, [(1, 1, 0)])  # 2025.32460 ignores a bare .pulse()
+        self.assertIn("reset: pulsed", text)
 
     def test_constant_value_leaves_expression_mode(self):
         self.text("set_pars", path="noise1", pars={"period": 3})

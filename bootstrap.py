@@ -14,7 +14,7 @@ import os
 DEFAULT_PORT = 40500
 EMBED_DIRS = (("src/tdmcp_core", (".py",)), ("agent", (".md",)), ("td", (".py",)), ("skills", (".md",)))
 EMBED_FILES = ("bootstrap.py",)  # an installed tdmcp builds its component with it
-WATCH = "Connect Disconnect Port Active Localonly Execpython Hotkey* Autosave Libraryfolder"  # settings.WATCH
+WATCH = "Connect Disconnect Update Port Active Localonly Execpython Hotkey* Autosave Libraryfolder"  # settings.WATCH
 
 
 def _tdmcp_version(repo):
@@ -92,9 +92,10 @@ def _tdmcp_bootstrap(repo, host=None, embed=False, name="tdmcp"):
     hotkey.default = hotkey.val = ""  # empty: alt+shift+k on macOS, ctrl+shift+space on Windows
     repo_par = page.appendFolder("Repo", label="Repo folder (development)")[0]
     repo_par.val = "" if embed else repo
-    page.appendPulse("Connect", label="Connect Claude Code")
-    page.appendPulse("Disconnect", label="Disconnect Claude Code")
-    for par_name, label in (("Claudecode", "Claude Code"), ("Lasterror", "Last error"), ("Version", "Version")):
+    page.appendPulse("Connect", label="Connect AI clients")
+    page.appendPulse("Disconnect", label="Disconnect AI clients")
+    page.appendPulse("Update", label="Check / update tdmcp")
+    for par_name, label in (("Claudecode", "AI clients"), ("Lasterror", "Last error"), ("Version", "Version")):
         status = page.appendStr(par_name, label=label)[0]
         status.readOnly = True
     comp.par.Version.val = version

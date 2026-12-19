@@ -5,7 +5,7 @@ import io
 import sys
 import unittest
 
-from fake_td import make_world
+from fake_td import FakeOP, make_world
 
 from tdmcp_core import console
 from tdmcp_core.server import Server
@@ -50,6 +50,13 @@ class GetOpTests(Base):
         self.assertIn("pars (all 5):", text)
         self.assertIn(" page Noise:", text)
         self.assertIn("seed = 1", text)
+
+    def test_geometry_info_ignores_unknown_pop_prim_count(self):
+        pop = FakeOP("pop1", "gridPOP", self.env.op("/project1"))
+        pop.numPoints, pop.numPrims = 121, -1  # 2025.32460: -1 when a POP mixes prim types
+        self.assertEqual(inspect_tools._info_line(pop), "geometry: 121 points, ? prims")
+        pop.numPrims = 120
+        self.assertEqual(inspect_tools._info_line(pop), "geometry: 121 points, 120 prims")
 
     def test_current_op_and_several(self):
         self.assertIn("/project1/blur1 blurTOP [err]", self.text("get_op"))

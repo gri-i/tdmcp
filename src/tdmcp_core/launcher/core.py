@@ -22,9 +22,9 @@ ROOT_ITEMS = (
     ("locations", "Locations", "saved views, +name saves"),
     ("recent", "Recent Projects", ".toe you opened"),
     ("palette", "Palette", "Derivative's palette"),
-    ("changes", "Changes", "what Claude changed"),
+    ("changes", "Changes", "what the agent changed"),
     ("copy_paths", "Copy paths", "selection → clipboard"),
-    ("settings", "Settings", "server, hotkeys, Claude Code"),
+    ("settings", "Settings", "server, hotkeys, AI clients"),
 )
 TITLES = {key: title for key, title, _ in ROOT_ITEMS}
 TITLES["help"] = "Help"

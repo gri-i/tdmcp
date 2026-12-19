@@ -48,6 +48,7 @@ class FakePar:
         self.parGroup = FakePage(group or name)
         self.target = target  # the operator a DAT/TOP/OP parameter points to
         self.pulses = 0
+        self.pulse_calls = []  # (value, frames, seconds) of every .pulse()
         self.isCustom = custom
         self.min, self.max = low, high
         self.clampMin = self.clampMax = clamp
@@ -62,8 +63,9 @@ class FakePar:
             return self._evaluator() if self._evaluator else 0
         return self.target if self.target is not None else self.val
 
-    def pulse(self):
+    def pulse(self, value=1, frames=0, seconds=0):
         self.pulses += 1
+        self.pulse_calls.append((value, frames, seconds))
 
     def reset(self):
         self.mode = ParMode.CONSTANT
